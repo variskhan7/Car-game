@@ -1,0 +1,1858 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>BabylonJS Game - Porsche 911 Turbo Drive</title>
+    <script src="https://cdn.babylonjs.com/babylon.js"></script>
+    <script src="https://cdn.babylonjs.com/loaders/babylonjs.loaders.min.js"></script>
+
+    <style>
+        html,
+        body {
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: #87ceeb;
+            font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            overscroll-behavior: none;
+        }
+
+        #canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+            touch-action: none;
+            outline: none;
+        }
+
+        #hud {
+            position: fixed;
+            top: max(12px, env(safe-area-inset-top));
+            left: max(12px, env(safe-area-inset-left));
+            padding: 10px 14px;
+            background: rgba(15, 23, 42, 0.55);
+            color: #f8fafc;
+            border-radius: 10px;
+            backdrop-filter: blur(6px);
+            font-size: 13px;
+            line-height: 1.45;
+            pointer-events: none;
+            user-select: none;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            z-index: 4;
+        }
+
+        #hud strong {
+            display: block;
+            font-size: 14px;
+            margin-bottom: 2px;
+        }
+
+        #speedometer {
+            position: fixed;
+            top: max(12px, env(safe-area-inset-top));
+            right: max(12px, env(safe-area-inset-right));
+            padding: 10px 16px;
+            min-width: 96px;
+            text-align: right;
+            background: rgba(15, 23, 42, 0.6);
+            color: #f8fafc;
+            border-radius: 12px;
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            pointer-events: none;
+            user-select: none;
+            font-variant-numeric: tabular-nums;
+            z-index: 4;
+        }
+
+        #speedValue {
+            font-size: 30px;
+            font-weight: 700;
+            line-height: 1;
+        }
+
+        #speedUnit {
+            font-size: 11px;
+            letter-spacing: 0.12em;
+            opacity: 0.78;
+            margin-top: 2px;
+        }
+
+        /* Mobile & Touch Controls */
+        .touch-controls {
+            position: fixed;
+            bottom: max(18px, env(safe-area-inset-bottom));
+            z-index: 6;
+            display: flex;
+            align-items: flex-end;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+
+        #steerControls {
+            left: max(16px, env(safe-area-inset-left));
+            gap: 12px;
+        }
+
+        #pedalControls {
+            right: max(16px, env(safe-area-inset-right));
+            gap: 14px;
+        }
+
+        .steer-btn {
+            width: 72px;
+            height: 72px;
+            border-radius: 16px;
+            border: 2px solid rgba(255, 210, 224, 0.55);
+            background: linear-gradient(160deg, rgba(196, 128, 152, 0.86), rgba(145, 86, 109, 0.88));
+            box-shadow: 0 6px 18px rgba(15, 23, 42, 0.42), inset 0 2px 4px rgba(255, 255, 255, 0.3);
+            color: #ffd7e6;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            touch-action: none;
+            transition: transform 0.07s ease, filter 0.07s ease, box-shadow 0.07s ease;
+        }
+
+        .steer-btn svg {
+            width: 34px;
+            height: 34px;
+            filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
+            pointer-events: none;
+        }
+
+        .steer-btn.active {
+            transform: scale(0.93) translateY(2px);
+            filter: brightness(1.18);
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.45), 0 0 14px rgba(244, 143, 177, 0.65);
+        }
+
+        /* Metallic perforated Brake & Gas pedals */
+        .pedal-btn {
+            position: relative;
+            border-radius: 12px;
+            border: 2px solid rgba(226, 232, 240, 0.7);
+            background: linear-gradient(165deg, rgba(226, 232, 240, 0.92), rgba(148, 163, 184, 0.9));
+            box-shadow: 0 6px 18px rgba(15, 23, 42, 0.48), inset 0 2px 4px rgba(255, 255, 255, 0.65);
+            display: grid;
+            place-items: center;
+            padding: 8px;
+            box-sizing: border-box;
+            cursor: pointer;
+            touch-action: none;
+            transition: transform 0.07s ease, box-shadow 0.07s ease;
+        }
+
+        .pedal-brake {
+            width: 88px;
+            height: 64px;
+            grid-template-columns: repeat(5, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            gap: 4px;
+            background:
+                radial-gradient(circle at center, rgba(244, 63, 94, 0.34), transparent 72%),
+                linear-gradient(165deg, rgba(226, 232, 240, 0.92), rgba(148, 163, 184, 0.9));
+        }
+
+        .pedal-brake .dot {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 35%, #fb7185, #4c0519 85%);
+            box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6);
+            pointer-events: none;
+        }
+
+        .pedal-brake.active {
+            transform: scale(0.94) translateY(3px);
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.5), 0 0 18px rgba(244, 63, 94, 0.75);
+        }
+
+        .pedal-gas {
+            width: 62px;
+            height: 112px;
+            border-top-left-radius: 30px;
+            grid-template-columns: repeat(2, 1fr);
+            grid-template-rows: repeat(4, 1fr);
+            gap: 6px;
+            padding-top: 18px;
+            background:
+                radial-gradient(circle at center, rgba(52, 211, 153, 0.36), transparent 72%),
+                linear-gradient(165deg, rgba(226, 232, 240, 0.92), rgba(148, 163, 184, 0.9));
+        }
+
+        .pedal-gas .dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 35%, #34d399, #064e3b 85%);
+            box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6);
+            pointer-events: none;
+        }
+
+        .pedal-gas.active {
+            transform: scale(0.94) translateY(3px);
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.5), 0 0 18px rgba(52, 211, 153, 0.8);
+        }
+
+        .pedal-label {
+            position: absolute;
+            top: -20px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            color: rgba(248, 250, 252, 0.9);
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+            white-space: nowrap;
+            pointer-events: none;
+        }
+
+        /* Quick Reset & Turbo action pills for mobile */
+        #quickActions {
+            position: fixed;
+            top: max(12px, env(safe-area-inset-top));
+            right: 132px;
+            display: flex;
+            gap: 8px;
+            z-index: 6;
+            touch-action: none;
+        }
+
+        .action-pill {
+            height: 38px;
+            padding: 0 12px;
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            background: rgba(15, 23, 42, 0.62);
+            color: #f8fafc;
+            font-size: 12px;
+            font-weight: 600;
+            backdrop-filter: blur(8px);
+            cursor: pointer;
+            touch-action: none;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .action-pill.active {
+            background: rgba(245, 158, 11, 0.85);
+            color: #0f172a;
+            border-color: #fde68a;
+        }
+
+        #loadingOverlay {
+            position: fixed;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: rgba(15, 23, 42, 0.72);
+            backdrop-filter: blur(8px);
+            color: #f8fafc;
+            z-index: 10;
+            transition: opacity 0.4s ease;
+            text-align: center;
+            padding: 20px;
+        }
+
+        #loadingOverlay.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        #loadingTitle {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 10px;
+        }
+
+        #loadingBarWrap {
+            width: 260px;
+            height: 8px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.18);
+            overflow: hidden;
+            margin-bottom: 8px;
+        }
+
+        #loadingBar {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #38bdf8, #f59e0b);
+            transition: width 0.15s ease;
+        }
+
+        #loadingText {
+            font-size: 13px;
+            opacity: 0.85;
+            max-width: 440px;
+            line-height: 1.5;
+        }
+
+        #credit {
+            position: fixed;
+            left: 50%;
+            transform: translateX(-50%);
+            bottom: 4px;
+            font-size: 10px;
+            color: rgba(255, 255, 255, 0.7);
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+            pointer-events: none;
+            user-select: none;
+            white-space: nowrap;
+            z-index: 3;
+        }
+
+        @media (max-width: 768px) {
+            #hud .desktop-keys {
+                display: none;
+            }
+            #hud {
+                padding: 7px 10px;
+                font-size: 11px;
+                max-width: 46vw;
+            }
+            #hud strong {
+                font-size: 12px;
+                margin-bottom: 0;
+            }
+            #speedometer {
+                padding: 7px 12px;
+                min-width: 74px;
+            }
+            #speedValue {
+                font-size: 24px;
+            }
+            #quickActions {
+                right: 108px;
+                top: max(12px, env(safe-area-inset-top));
+            }
+            .action-pill {
+                height: 34px;
+                padding: 0 9px;
+                font-size: 11px;
+            }
+            .steer-btn {
+                width: 64px;
+                height: 64px;
+            }
+            .pedal-brake {
+                width: 78px;
+                height: 58px;
+            }
+            .pedal-gas {
+                width: 56px;
+                height: 98px;
+            }
+            #credit {
+                display: none;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <canvas id="canvas"></canvas>
+    <div id="hud">
+        <strong>Porsche 911 Turbo</strong>
+        <span class="desktop-keys">
+            <b>W / ↑</b> Gas &bull; <b>S / ↓</b> Brake / Rev &bull; <b>A / D</b> Steer<br>
+            <b>Shift</b> Turbo &bull; <b>Space</b> Handbrake &bull; <b>R</b> Reset<br>
+        </span>
+        <div id="coords" style="margin-top:2px; opacity:0.85; font-variant-numeric:tabular-nums;">Pos: X 0.0, Z 0.0 &bull; -- FPS</div>
+    </div>
+
+    <div id="quickActions">
+        <button id="btnTurbo" class="action-pill" type="button" aria-label="Turbo">⚡ Turbo</button>
+        <button id="btnReset" class="action-pill" type="button" aria-label="Reset Car">↺ Reset</button>
+    </div>
+
+    <div id="speedometer">
+        <div id="speedValue">0</div>
+        <div id="speedUnit">KM/H</div>
+    </div>
+
+    <!-- Mobile Left / Right Steering Controls -->
+    <div id="steerControls" class="touch-controls">
+        <button id="btnLeft" class="steer-btn" type="button" aria-label="Steer Left">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.4 4.4L7.8 12l7.6 7.6 2.1-2.1L12 12l5.5-5.5z"/></svg>
+        </button>
+        <button id="btnRight" class="steer-btn" type="button" aria-label="Steer Right">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8.6 19.6L16.2 12 8.6 4.4 6.5 6.5 12 12l-5.5 5.5z"/></svg>
+        </button>
+    </div>
+
+    <!-- Mobile Brake/Reverse & Forward Gas Pedals -->
+    <div id="pedalControls" class="touch-controls">
+        <button id="btnBrake" class="pedal-btn pedal-brake" type="button" aria-label="Brake or Reverse">
+            <span class="pedal-label">BRAKE / REV</span>
+            <span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span>
+            <span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span>
+            <span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span>
+        </button>
+        <button id="btnGas" class="pedal-btn pedal-gas" type="button" aria-label="Forward Gas">
+            <span class="pedal-label">GAS</span>
+            <span class="dot"></span><span class="dot"></span>
+            <span class="dot"></span><span class="dot"></span>
+            <span class="dot"></span><span class="dot"></span>
+            <span class="dot"></span><span class="dot"></span>
+        </button>
+    </div>
+
+    <div id="credit">Car: Porsche 911 Turbo (Lionsharp Studios) &bull; City: Imaginary city I (Tom / trbaker) &bull; CC-BY-4.0</div>
+    <div id="loadingOverlay">
+        <div id="loadingTitle">Loading City &amp; Car...</div>
+        <div id="loadingBarWrap">
+            <div id="loadingBar"></div>
+        </div>
+        <div id="loadingText">Please wait (~30 MB total)</div>
+    </div>
+
+    <script>
+        window.addEventListener('DOMContentLoaded', function () {
+            var canvas = document.getElementById('canvas');
+            var engine = new BABYLON.Engine(canvas, true, {
+                preserveDrawingBuffer: false,
+                stencil: false,
+                powerPreference: "high-performance"
+            });
+
+            // Register custom GLSL shaders for a procedural daytime sky (gradient + sun + drifting clouds)
+            BABYLON.Effect.ShadersStore["skyVertexShader"] = `
+                precision highp float;
+                attribute vec3 position;
+                uniform mat4 worldViewProjection;
+                varying vec3 vLocalPos;
+
+                void main(void) {
+                    vLocalPos = position;
+                    gl_Position = worldViewProjection * vec4(position, 1.0);
+                }
+            `;
+
+            BABYLON.Effect.ShadersStore["skyFragmentShader"] = `
+                precision highp float;
+                varying vec3 vLocalPos;
+
+                uniform vec3 sunDirection;
+                uniform float time;
+
+                float hash(vec2 p) {
+                    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+                }
+
+                float noise(vec2 p) {
+                    vec2 i = floor(p);
+                    vec2 f = fract(p);
+                    vec2 u = f * f * (3.0 - 2.0 * f);
+
+                    return mix(
+                        mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
+                        mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+                        u.y
+                    );
+                }
+
+                float fbm(vec2 p) {
+                    float value = 0.0;
+                    float amplitude = 0.5;
+                    for (int i = 0; i < 3; i++) {
+                        value += amplitude * noise(p);
+                        p *= 2.05;
+                        amplitude *= 0.5;
+                    }
+                    return value;
+                }
+
+                void main(void) {
+                    vec3 dir = normalize(vLocalPos);
+                    float h = clamp(dir.y, 0.0, 1.0);
+
+                    // Sky gradient from horizon haze to deep blue zenith
+                    vec3 zenithColor  = vec3(0.14, 0.40, 0.78);
+                    vec3 midSkyColor  = vec3(0.42, 0.69, 0.94);
+                    vec3 horizonColor = vec3(0.82, 0.90, 0.97);
+
+                    vec3 skyColor = mix(horizonColor, midSkyColor, smoothstep(0.0, 0.25, h));
+                    skyColor = mix(skyColor, zenithColor, smoothstep(0.2, 0.9, h));
+
+                    if (dir.y < 0.0) {
+                        skyColor = mix(horizonColor, vec3(0.68, 0.78, 0.85), clamp(-dir.y * 4.0, 0.0, 1.0));
+                    }
+
+                    // Sun glow, halo, and bright disc
+                    vec3 sDir = normalize(sunDirection);
+                    float sunAmt = max(dot(dir, sDir), 0.0);
+                    vec3 sunGlow = vec3(1.0, 0.92, 0.75) * pow(sunAmt, 8.0) * 0.35;
+                    vec3 sunHalo = vec3(1.0, 0.96, 0.85) * pow(sunAmt, 64.0) * 0.55;
+                    float sunDisc = smoothstep(0.9985, 0.9994, sunAmt);
+                    skyColor += sunGlow + sunHalo + vec3(1.0, 0.98, 0.92) * sunDisc * 1.4;
+
+                    // Drifting procedural clouds above the horizon
+                    if (dir.y > 0.02) {
+                        vec2 cloudUV = dir.xz / (dir.y + 0.18) * 1.45;
+                        cloudUV += vec2(time * 0.015, time * 0.008);
+
+                        float n = fbm(cloudUV);
+                        float cloudMask = smoothstep(0.50, 0.74, n);
+                        cloudMask *= smoothstep(0.02, 0.18, dir.y);
+
+                        vec3 cloudLit = vec3(1.0, 0.99, 0.97);
+                        vec3 cloudShadow = vec3(0.76, 0.82, 0.90);
+                        float shade = smoothstep(0.45, 0.85, n);
+                        vec3 cloudColor = mix(cloudLit, cloudShadow, shade * 0.45);
+                        cloudColor += vec3(1.0, 0.94, 0.82) * pow(sunAmt, 6.0) * 0.25;
+
+                        skyColor = mix(skyColor, cloudColor, cloudMask * 0.88);
+                    }
+
+                    gl_FragColor = vec4(skyColor, 1.0);
+                }
+            `;
+
+            // Flat realistic sandy-brown ground ("ret jaisa" rough texture + strong bump, NOT smooth)
+            function createSandyGround(scene) {
+                var size = 512;
+                var diffuseTex = new BABYLON.DynamicTexture("sandDiffuseTex", size, scene, true);
+                var bumpTex = new BABYLON.DynamicTexture("sandBumpTex", size, scene, true);
+                var dCtx = diffuseTex.getContext();
+                var bCtx = bumpTex.getContext();
+                var dImg = dCtx.createImageData(size, size);
+                var bImg = bCtx.createImageData(size, size);
+                var dData = dImg.data;
+                var bData = bImg.data;
+
+                // Seamless periodic hash (wraps perfectly at tile boundaries)
+                function hash2(ix, iy, period) {
+                    var x = ((ix % period) + period) % period;
+                    var y = ((iy % period) + period) % period;
+                    var n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+                    return n - Math.floor(n);
+                }
+
+                function valueNoise(x, y, freq) {
+                    var px = x * freq;
+                    var py = y * freq;
+                    var ix = Math.floor(px);
+                    var iy = Math.floor(py);
+                    var fx = px - ix;
+                    var fy = py - iy;
+                    var ux = fx * fx * (3 - 2 * fx);
+                    var uy = fy * fy * (3 - 2 * fy);
+
+                    var a = hash2(ix, iy, freq);
+                    var b = hash2(ix + 1, iy, freq);
+                    var c = hash2(ix, iy + 1, freq);
+                    var d = hash2(ix + 1, iy + 1, freq);
+
+                    return (a * (1 - ux) + b * ux) * (1 - uy) + (c * (1 - ux) + d * ux) * uy;
+                }
+
+                // Deterministic RNG for scattered pebbles & grit
+                var seed = 1337;
+                function rand() {
+                    seed = (seed * 1664525 + 1013904223) >>> 0;
+                    return seed / 4294967296;
+                }
+
+                // Pixel-level multi-octave sandy earth + fine rough grain
+                for (var y = 0; y < size; y++) {
+                    var ny = y / size;
+                    for (var x = 0; x < size; x++) {
+                        var nx = x / size;
+
+                        var macro = valueNoise(nx, ny, 4);
+                        var mid = valueNoise(nx, ny, 16);
+                        var detail = valueNoise(nx, ny, 48);
+                        var micro = hash2(x, y, size);
+                        var grit = hash2(x + 193, y + 71, size);
+
+                        // Subtle wind-swept sand ripples (periodic across tile)
+                        var ripple = 0.5 + 0.5 * Math.sin((ny * 10.0 + macro * 1.6 + mid * 0.35) * Math.PI * 2);
+
+                        // Combined rough height field (0..1)
+                        var h = macro * 0.28 + mid * 0.24 + detail * 0.18 + ripple * 0.12 + micro * 0.18;
+
+                        // Warm brown sandy-earth color ramp (darker dry soil <-> warm sand <-> light quartz grain)
+                        var r = 138 + h * 68 + (micro - 0.5) * 28;
+                        var g = 104 + h * 54 + (micro - 0.5) * 24;
+                        var b = 68 + h * 38 + (micro - 0.5) * 18;
+
+                        // Occasional dark dirt flecks & pale quartz specks for realistic rough sand look
+                        if (grit > 0.94) {
+                            r += 26; g += 22; b += 16;
+                        } else if (grit < 0.06) {
+                            r -= 32; g -= 26; b -= 20;
+                        }
+
+                        var idx = (y * size + x) * 4;
+                        dData[idx] = Math.max(0, Math.min(255, r));
+                        dData[idx + 1] = Math.max(0, Math.min(255, g));
+                        dData[idx + 2] = Math.max(0, Math.min(255, b));
+                        dData[idx + 3] = 255;
+
+                        var bv = Math.max(0, Math.min(255, h * 255 + (grit > 0.92 ? 40 : (grit < 0.08 ? -40 : 0))));
+                        bData[idx] = bv;
+                        bData[idx + 1] = bv;
+                        bData[idx + 2] = bv;
+                        bData[idx + 3] = 255;
+                    }
+                }
+
+                dCtx.putImageData(dImg, 0, 0);
+                bCtx.putImageData(bImg, 0, 0);
+
+                // Stamp small scattered pebbles & rough soil clumps seamlessly across tile edges
+                function drawWrappedPebble(ctx, cx, cy, rx, ry, angle, color) {
+                    ctx.fillStyle = color;
+                    for (var ox = -1; ox <= 1; ox++) {
+                        for (var oy = -1; oy <= 1; oy++) {
+                            var px = cx + ox * size;
+                            var py = cy + oy * size;
+                            if (px + rx * 2 >= 0 && px - rx * 2 <= size && py + ry * 2 >= 0 && py - ry * 2 <= size) {
+                                ctx.save();
+                                ctx.translate(px, py);
+                                ctx.rotate(angle);
+                                ctx.beginPath();
+                                ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+                                ctx.fill();
+                                ctx.restore();
+                            }
+                        }
+                    }
+                }
+
+                var pebbleColors = [
+                    "rgba(105, 80, 52, 0.72)",
+                    "rgba(130, 102, 68, 0.65)",
+                    "rgba(84, 64, 43, 0.75)",
+                    "rgba(168, 138, 98, 0.60)",
+                    "rgba(122, 110, 92, 0.55)"
+                ];
+
+                for (var p = 0; p < 550; p++) {
+                    var px = rand() * size;
+                    var py = rand() * size;
+                    var rx = 0.9 + rand() * 3.0;
+                    var ry = rx * (0.55 + rand() * 0.45);
+                    var ang = rand() * Math.PI;
+                    var pCol = pebbleColors[Math.floor(rand() * pebbleColors.length)];
+                    drawWrappedPebble(dCtx, px, py, rx, ry, ang, pCol);
+                    drawWrappedPebble(bCtx, px, py, rx, ry, ang, rand() > 0.3 ? "rgba(235,235,235,0.65)" : "rgba(45,45,45,0.5)");
+                }
+
+                diffuseTex.update();
+                bumpTex.update();
+                diffuseTex.uScale = 85;
+                diffuseTex.vScale = 85;
+                bumpTex.uScale = 85;
+                bumpTex.vScale = 85;
+                diffuseTex.anisotropicFilteringLevel = 4;
+                bumpTex.anisotropicFilteringLevel = 4;
+
+                // Completely flat sandy ground plane at y = 0
+                var ground = BABYLON.MeshBuilder.CreateGround("sandyGround", {
+                    width: 800,
+                    height: 800,
+                    subdivisions: 1
+                }, scene);
+                ground.position.y = 0;
+                ground.receiveShadows = false;
+                ground.isPickable = false;
+
+                var groundMat = new BABYLON.StandardMaterial("sandyGroundMat", scene);
+                groundMat.diffuseTexture = diffuseTex;
+                groundMat.bumpTexture = bumpTex;
+                groundMat.bumpTexture.level = 1.65;
+                groundMat.specularColor = new BABYLON.Color3(0.03, 0.025, 0.02);
+                groundMat.specularPower = 8;
+                groundMat.freeze();
+                ground.material = groundMat;
+                ground.freezeWorldMatrix();
+                ground.doNotSyncBoundingInfo = true;
+
+                return ground;
+            }
+
+            function createSky(scene, sunDir) {
+                var skyDome = BABYLON.MeshBuilder.CreateSphere("skyDome", {
+                    segments: 24,
+                    diameter: 1200,
+                    sideOrientation: BABYLON.Mesh.BACKSIDE
+                }, scene);
+                skyDome.infiniteDistance = true;
+                skyDome.isPickable = false;
+                skyDome.applyFog = false;
+                skyDome.doNotSyncBoundingInfo = true;
+
+                var skyMaterial = new BABYLON.ShaderMaterial("skyMaterial", scene, {
+                    vertex: "sky",
+                    fragment: "sky"
+                }, {
+                    attributes: ["position"],
+                    uniforms: ["worldViewProjection", "sunDirection", "time"]
+                });
+                skyMaterial.backFaceCulling = false;
+                skyMaterial.setVector3("sunDirection", sunDir);
+                skyMaterial.setFloat("time", 0);
+
+                skyDome.material = skyMaterial;
+
+                var elapsed = 0;
+                scene.onBeforeRenderObservable.add(function () {
+                    elapsed += engine.getDeltaTime() * 0.001;
+                    skyMaterial.setFloat("time", elapsed);
+                });
+
+                return skyDome;
+            }
+
+            var createScene = function () {
+                var scene = new BABYLON.Scene(engine);
+                scene.clearColor = new BABYLON.Color4(0.84, 0.88, 0.92, 1.0);
+                scene.autoClear = false; // skyDome covers 100% of viewport
+                scene.autoClearDepthAndStencil = true;
+                scene.skipPointerMovePicking = true; // never raycast meshes on mouse move
+
+                // Soft desert-haze horizon fog so distant edge of sandy ground blends smoothly into sky
+                scene.fogMode = BABYLON.Scene.FOGMODE_EXP2;
+                scene.fogColor = new BABYLON.Color3(0.84, 0.87, 0.90);
+                scene.fogDensity = 0.0018;
+
+                // Sun direction shared between the sky shader and directional light
+                var sunDirection = new BABYLON.Vector3(0.42, 0.28, 0.86).normalize();
+
+                // Overhead camera strictly above the car, following the car cleanly
+                var camera = new BABYLON.ArcRotateCamera(
+                    "mainCam",
+                    BABYLON.Tools.ToRadians(-90),
+                    BABYLON.Tools.ToRadians(18),
+                    34,
+                    new BABYLON.Vector3(0, 1.0, 0),
+                    scene
+                );
+                camera.attachControl(canvas, true);
+                camera.lowerBetaLimit = BABYLON.Tools.ToRadians(4);
+                camera.upperBetaLimit = BABYLON.Tools.ToRadians(35);
+                camera.lowerRadiusLimit = 14;
+                camera.upperRadiusLimit = 75;
+                camera.maxZ = 2000;
+                camera.wheelPrecision = 14;
+                // Disable ArcRotateCamera's default arrow-key orbiting so Arrow Keys drive the car
+                if (camera.inputs.attached.keyboard) {
+                    camera.inputs.remove(camera.inputs.attached.keyboard);
+                }
+
+                // Ambient sky / warm sandy ground hemisphere lighting
+                var hemiLight = new BABYLON.HemisphericLight("hemiLight", new BABYLON.Vector3(0, 1, 0), scene);
+                hemiLight.intensity = 0.78;
+                hemiLight.diffuse = new BABYLON.Color3(0.96, 0.97, 1.0);
+                hemiLight.groundColor = new BABYLON.Color3(0.55, 0.43, 0.28);
+
+                // Directional sunlight (zero heavy shadow-map RTT pass — car uses crisp 2-tri contact shadow!)
+                var sunLight = new BABYLON.DirectionalLight("sunLight", sunDirection.scale(-1), scene);
+                sunLight.position = sunDirection.scale(60);
+                sunLight.intensity = 1.6;
+                sunLight.diffuse = new BABYLON.Color3(1.0, 0.95, 0.86);
+                sunLight.specular = new BABYLON.Color3(1.0, 0.95, 0.86);
+
+                // 1) Sky (Aasman)
+                var skyDome = createSky(scene, sunDirection);
+
+                // 2) Completely flat, realistic rough sandy-brown earth (Jameen) at y = 0
+                var ground = createSandyGround(scene);
+
+                // Lightweight procedural PBR Environment Reflection from sky & sandy earth (128px baked once)
+                var envProbe = new BABYLON.ReflectionProbe("skyEnvProbe", 128, scene);
+                envProbe.position.set(0, 3, 0);
+                envProbe.renderList.push(skyDome, ground);
+                envProbe.refreshRate = BABYLON.RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
+                scene.environmentTexture = envProbe.cubeTexture;
+                scene.environmentIntensity = 1.15;
+
+                // Track user camera drag so chase camera lets you orbit freely around the car
+                var lastUserOrbitTime = -10000;
+                var isPointerDown = false;
+                canvas.addEventListener("pointerdown", function () {
+                    isPointerDown = true;
+                    lastUserOrbitTime = performance.now();
+                });
+                window.addEventListener("pointerup", function () {
+                    if (isPointerDown) {
+                        isPointerDown = false;
+                        lastUserOrbitTime = performance.now();
+                    }
+                });
+                canvas.addEventListener("pointermove", function () {
+                    if (isPointerDown) {
+                        lastUserOrbitTime = performance.now();
+                    }
+                });
+
+                // 3) Load City ON TOP of the sandy ground, then spawn & drive the Porsche ON TOP of a real road
+                function setupCityAndCar(scene, camera, ground) {
+                    var overlay = document.getElementById("loadingOverlay");
+                    var loadingTitle = document.getElementById("loadingTitle");
+                    var loadingBar = document.getElementById("loadingBar");
+                    var loadingText = document.getElementById("loadingText");
+                    var speedEl = document.getElementById("speedValue");
+                    var coordsEl = document.getElementById("coords");
+
+                    if (window.location.protocol === "file:") {
+                        loadingTitle.textContent = "Local Server Required for .glb";
+                        loadingText.innerHTML =
+                            "Browser security blocks <code>models/*.glb</code> on <code>file://</code>.<br>" +
+                            "Folder mein terminal khol kar chalao:<br>" +
+                            "<code>npx serve .</code><br>" +
+                            "phir terminal mein dikhne wale <b>http://localhost:...</b> link ko Chrome mein kholo.";
+                        return;
+                    }
+
+                    // Input state (Keyboard + Multi-Touch Mobile Controls)
+                    var keys = {};
+                    var touchInput = { forward: false, brake: false, left: false, right: false, turbo: false };
+
+                    window.addEventListener("keydown", function (e) {
+                        if (
+                            e.code === "ArrowUp" || e.code === "ArrowDown" ||
+                            e.code === "ArrowLeft" || e.code === "ArrowRight" ||
+                            e.code === "Space"
+                        ) {
+                            e.preventDefault();
+                        }
+                        keys[e.code] = true;
+                        keys[e.key.toLowerCase()] = true;
+                    });
+                    window.addEventListener("keyup", function (e) {
+                        keys[e.code] = false;
+                        keys[e.key.toLowerCase()] = false;
+                    });
+
+                    (function setupTouchControls() {
+                        var btnLeft = document.getElementById("btnLeft");
+                        var btnRight = document.getElementById("btnRight");
+                        var btnBrake = document.getElementById("btnBrake");
+                        var btnGas = document.getElementById("btnGas");
+                        var btnTurbo = document.getElementById("btnTurbo");
+                        var btnReset = document.getElementById("btnReset");
+
+                        var mouseState = { forward: false, brake: false, left: false, right: false };
+                        var touchState = { forward: false, brake: false, left: false, right: false };
+
+                        var bindings = [
+                            { el: btnLeft, prop: "left" },
+                            { el: btnRight, prop: "right" },
+                            { el: btnBrake, prop: "brake" },
+                            { el: btnGas, prop: "forward" }
+                        ];
+
+                        function syncTouchUI() {
+                            for (var i = 0; i < bindings.length; i++) {
+                                var b = bindings[i];
+                                var active = !!(touchState[b.prop] || mouseState[b.prop]);
+                                touchInput[b.prop] = active;
+                                if (b.el) b.el.classList.toggle("active", active);
+                            }
+                        }
+
+                        function hitTestTouches(touches) {
+                            touchState.forward = false;
+                            touchState.brake = false;
+                            touchState.left = false;
+                            touchState.right = false;
+
+                            var pad = 10;
+                            for (var t = 0; t < touches.length; t++) {
+                                var tx = touches[t].clientX;
+                                var ty = touches[t].clientY;
+                                for (var i = 0; i < bindings.length; i++) {
+                                    var b = bindings[i];
+                                    if (!b.el) continue;
+                                    var r = b.el.getBoundingClientRect();
+                                    if (tx >= r.left - pad && tx <= r.right + pad && ty >= r.top - pad && ty <= r.bottom + pad) {
+                                        touchState[b.prop] = true;
+                                    }
+                                }
+                            }
+                            syncTouchUI();
+                        }
+
+                        var controlContainers = [
+                            document.getElementById("steerControls"),
+                            document.getElementById("pedalControls")
+                        ];
+                        controlContainers.forEach(function (container) {
+                            if (!container) return;
+                            container.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+                            ["touchstart", "touchmove", "touchend", "touchcancel"].forEach(function (evtName) {
+                                container.addEventListener(evtName, function (e) {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    hitTestTouches(e.touches);
+                                }, { passive: false });
+                            });
+                        });
+
+                        // Desktop mouse fallback so buttons also work when clicked with a mouse
+                        bindings.forEach(function (b) {
+                            if (!b.el) return;
+                            b.el.addEventListener("mousedown", function (e) {
+                                e.stopPropagation();
+                                mouseState[b.prop] = true;
+                                syncTouchUI();
+                            });
+                            b.el.addEventListener("mouseleave", function () {
+                                if (mouseState[b.prop]) {
+                                    mouseState[b.prop] = false;
+                                    syncTouchUI();
+                                }
+                            });
+                        });
+                        window.addEventListener("mouseup", function () {
+                            if (mouseState.forward || mouseState.brake || mouseState.left || mouseState.right) {
+                                mouseState.forward = false;
+                                mouseState.brake = false;
+                                mouseState.left = false;
+                                mouseState.right = false;
+                                syncTouchUI();
+                            }
+                        });
+
+                        if (btnTurbo) {
+                            btnTurbo.addEventListener("pointerdown", function (e) {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                touchInput.turbo = !touchInput.turbo;
+                                btnTurbo.classList.toggle("active", touchInput.turbo);
+                            });
+                        }
+
+                        if (btnReset) {
+                            btnReset.addEventListener("pointerdown", function (e) {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                if (carLoaded) resetCarToRoad();
+                            });
+                        }
+
+                        window.addEventListener("blur", function () {
+                            keys = {};
+                            mouseState.forward = mouseState.brake = mouseState.left = mouseState.right = false;
+                            touchState.forward = touchState.brake = touchState.left = touchState.right = false;
+                            syncTouchUI();
+                        });
+                    })();
+
+                    // Track combined download progress for city.glb (~8.9 MB) + carmodel.glb (~21 MB)
+                    var progress = { city: 0, car: 0 };
+                    function updateProgress() {
+                        var totalPct = Math.round((progress.city * 0.30 + progress.car * 0.70) * 100);
+                        loadingBar.style.width = Math.min(100, totalPct) + "%";
+                        loadingText.textContent =
+                            "City: " + Math.round(progress.city * 100) + "%  •  Car: " + Math.round(progress.car * 100) + "%";
+                    }
+
+                    // Scene mesh sets + pre-baked 2D height grid (0.002ms lookup -> ZERO per-frame raycasts!)
+                    var cityAllMeshes = [];
+                    var primaryRoadSet = {};   // textured roads & crosswalks
+                    var slabSurfaceSet = {};   // ALL low ground/lot/white slabs
+                    var fallbackRoadSet = {};  // curb/apron trim (_2)
+                    var chunkItems = [];       // spatial-merged building chunks streamed by distance
+                    var CHUNK_RADIUS = 85;
+                    var lastChunkX = Infinity;
+                    var lastChunkZ = Infinity;
+                    var activeMeshCount = 0;
+                    var totalChunkMeshes = 0;
+                    var cityBounds = { minX: -60, maxX: 60, minZ: -60, maxZ: 60, maxY: 60 };
+
+                    var heightGrid = null; // Float32Array baked once from all driveable city meshes
+
+                    // Startup-only rays for finding initial road spawn
+                    var downRay = new BABYLON.Ray(new BABYLON.Vector3(), new BABYLON.Vector3(0, -1, 0), 200);
+                    var fwdRay = new BABYLON.Ray(new BABYLON.Vector3(), new BABYLON.Vector3(0, 0, 1), 60);
+
+                    // Merge array of static meshes grouped by material & vertex attribute layout
+                    function mergeGroupByMaterial(meshes, label) {
+                        var buckets = {};
+                        var out = [];
+                        for (var i = 0; i < meshes.length; i++) {
+                            var m = meshes[i];
+                            if (!m || !m.material || !m.getTotalVertices || m.getTotalVertices() === 0) {
+                                if (m) out.push(m);
+                                continue;
+                            }
+                            var kinds = m.getVerticesDataKinds().slice().sort().join(",");
+                            var key = m.material.uniqueId + "|" + kinds;
+                            if (!buckets[key]) buckets[key] = [];
+                            buckets[key].push(m);
+                        }
+                        var keysList = Object.keys(buckets);
+                        for (var k = 0; k < keysList.length; k++) {
+                            var grp = buckets[keysList[k]];
+                            if (grp.length === 1) {
+                                out.push(grp[0]);
+                                continue;
+                            }
+                            try {
+                                var merged = BABYLON.Mesh.MergeMeshes(grp, true, true, undefined, false, false);
+                                if (merged) {
+                                    merged.name = label + "_" + k;
+                                    out.push(merged);
+                                } else {
+                                    for (var j = 0; j < grp.length; j++) out.push(grp[j]);
+                                }
+                            } catch (err) {
+                                for (var j2 = 0; j2 < grp.length; j2++) out.push(grp[j2]);
+                            }
+                        }
+                        return out;
+                    }
+
+                    // Bake ALL driveable roads, white slabs & curbs into a 0.4m Float32Array heightmap ONCE at load
+                    function buildCityHeightGrid(surfaceMeshes) {
+                        var cellSize = 0.4;
+                        var pad = 2.0;
+                        var minX = cityBounds.minX - pad;
+                        var maxX = cityBounds.maxX + pad;
+                        var minZ = cityBounds.minZ - pad;
+                        var maxZ = cityBounds.maxZ + pad;
+                        var cols = Math.ceil((maxX - minX) / cellSize) + 1;
+                        var rows = Math.ceil((maxZ - minZ) / cellSize) + 1;
+                        var data = new Float32Array(cols * rows);
+                        data.fill(-1);
+
+                        var vA = new BABYLON.Vector3();
+                        var vB = new BABYLON.Vector3();
+                        var vC = new BABYLON.Vector3();
+
+                        for (var mi = 0; mi < surfaceMeshes.length; mi++) {
+                            var m = surfaceMeshes[mi];
+                            var pos = m.getVerticesData(BABYLON.VertexBuffer.PositionKind);
+                            if (!pos) continue;
+                            var idx = m.getIndices();
+                            var wm = m.getWorldMatrix();
+                            var triCount = idx ? idx.length : (pos.length / 3);
+
+                            for (var i = 0; i < triCount; i += 3) {
+                                var i0 = (idx ? idx[i] : i) * 3;
+                                var i1 = (idx ? idx[i + 1] : i + 1) * 3;
+                                var i2 = (idx ? idx[i + 2] : i + 2) * 3;
+
+                                vA.set(pos[i0], pos[i0 + 1], pos[i0 + 2]);
+                                vB.set(pos[i1], pos[i1 + 1], pos[i1 + 2]);
+                                vC.set(pos[i2], pos[i2 + 1], pos[i2 + 2]);
+                                BABYLON.Vector3.TransformCoordinatesToRef(vA, wm, vA);
+                                BABYLON.Vector3.TransformCoordinatesToRef(vB, wm, vB);
+                                BABYLON.Vector3.TransformCoordinatesToRef(vC, wm, vC);
+
+                                var ux = vB.x - vA.x, uy = vB.y - vA.y, uz = vB.z - vA.z;
+                                var vx = vC.x - vA.x, vy = vC.y - vA.y, vz = vC.z - vA.z;
+                                var nx = uy * vz - uz * vy;
+                                var ny = uz * vx - ux * vz;
+                                var nz = ux * vy - uy * vx;
+                                var len = Math.hypot(nx, ny, nz) || 1;
+                                if (Math.abs(ny) / len < 0.45) continue;
+
+                                var tMinX = Math.min(vA.x, vB.x, vC.x);
+                                var tMaxX = Math.max(vA.x, vB.x, vC.x);
+                                var tMinZ = Math.min(vA.z, vB.z, vC.z);
+                                var tMaxZ = Math.max(vA.z, vB.z, vC.z);
+
+                                var gx0 = Math.max(0, Math.floor((tMinX - minX) / cellSize));
+                                var gx1 = Math.min(cols - 1, Math.ceil((tMaxX - minX) / cellSize));
+                                var gz0 = Math.max(0, Math.floor((tMinZ - minZ) / cellSize));
+                                var gz1 = Math.min(rows - 1, Math.ceil((tMaxZ - minZ) / cellSize));
+
+                                var v0x = vC.x - vA.x, v0z = vC.z - vA.z;
+                                var v1x = vB.x - vA.x, v1z = vB.z - vA.z;
+                                var d00 = v0x * v0x + v0z * v0z;
+                                var d01 = v0x * v1x + v0z * v1z;
+                                var d11 = v1x * v1x + v1z * v1z;
+                                var denom = d00 * d11 - d01 * d01;
+                                if (Math.abs(denom) < 1e-8) continue;
+                                var inv = 1 / denom;
+
+                                for (var gz = gz0; gz <= gz1; gz++) {
+                                    var pz = minZ + gz * cellSize;
+                                    var v2z = pz - vA.z;
+                                    var rowOff = gz * cols;
+                                    for (var gx = gx0; gx <= gx1; gx++) {
+                                        var px = minX + gx * cellSize;
+                                        var v2x = px - vA.x;
+                                        var d02 = v0x * v2x + v0z * v2z;
+                                        var d12 = v1x * v2x + v1z * v2z;
+                                        var u = (d11 * d02 - d01 * d12) * inv;
+                                        var v = (d00 * d12 - d01 * d02) * inv;
+                                        if (u >= -0.02 && v >= -0.02 && u + v <= 1.02) {
+                                            var y = vA.y + u * (vC.y - vA.y) + v * (vB.y - vA.y);
+                                            if (y < 0) y = 0;
+                                            var cell = rowOff + gx;
+                                            if (y > data[cell]) data[cell] = y;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Seal any tiny 1-cell enclosed triangle seams without expanding outer city border
+                        var copy = new Float32Array(data);
+                        for (var r = 1; r < rows - 1; r++) {
+                            var ro = r * cols;
+                            for (var c = 1; c < cols - 1; c++) {
+                                if (copy[ro + c] >= 0) continue;
+                                var sum = 0, cnt = 0;
+                                var n1 = copy[ro + c - 1]; if (n1 >= 0) { sum += n1; cnt++; }
+                                var n2 = copy[ro + c + 1]; if (n2 >= 0) { sum += n2; cnt++; }
+                                var n3 = copy[ro - cols + c]; if (n3 >= 0) { sum += n3; cnt++; }
+                                var n4 = copy[ro + cols + c]; if (n4 >= 0) { sum += n4; cnt++; }
+                                if (cnt >= 3) data[ro + c] = sum / cnt;
+                            }
+                        }
+
+                        heightGrid = { minX: minX, minZ: minZ, cellSize: cellSize, cols: cols, rows: rows, data: data };
+                    }
+
+                    // Dynamic chunk culling: toggle spatial building groups around the car
+                    function updateChunks(px, pz, force) {
+                        if (!force) {
+                            var dx = px - lastChunkX;
+                            var dz = pz - lastChunkZ;
+                            if (dx * dx + dz * dz < 36) return;
+                        }
+                        lastChunkX = px;
+                        lastChunkZ = pz;
+                        var active = 0;
+                        var rSq = CHUNK_RADIUS * CHUNK_RADIUS;
+                        for (var i = 0; i < chunkItems.length; i++) {
+                            var item = chunkItems[i];
+                            var cx = px < item.minX ? item.minX : (px > item.maxX ? item.maxX : px);
+                            var cz = pz < item.minZ ? item.minZ : (pz > item.maxZ ? item.maxZ : pz);
+                            var ddx = px - cx;
+                            var ddz = pz - cz;
+                            var show = (ddx * ddx + ddz * ddz) <= rSq;
+                            if (item.visible !== show) {
+                                item.visible = show;
+                                item.mesh.setEnabled(show);
+                            }
+                            if (show) active++;
+                        }
+                        activeMeshCount = active;
+                    }
+
+                    // O(1) bilinear lookup on pre-baked city heightmap (ZERO per-frame raycasts!)
+                    function samplePointHeight(x, z) {
+                        if (!heightGrid) return 0;
+                        var fx = (x - heightGrid.minX) / heightGrid.cellSize;
+                        var fz = (z - heightGrid.minZ) / heightGrid.cellSize;
+                        var gx = Math.floor(fx);
+                        var gz = Math.floor(fz);
+                        if (gx < 0 || gz < 0 || gx >= heightGrid.cols - 1 || gz >= heightGrid.rows - 1) {
+                            return 0;
+                        }
+                        var tx = fx - gx;
+                        var tz = fz - gz;
+                        var cols = heightGrid.cols;
+                        var data = heightGrid.data;
+                        var idx = gz * cols + gx;
+
+                        var h00 = data[idx];
+                        var h10 = data[idx + 1];
+                        var h01 = data[idx + cols];
+                        var h11 = data[idx + cols + 1];
+
+                        var wSum = 0;
+                        var hSum = 0;
+                        if (h00 >= 0) { var w00 = (1 - tx) * (1 - tz); hSum += h00 * w00; wSum += w00; }
+                        if (h10 >= 0) { var w10 = tx * (1 - tz); hSum += h10 * w10; wSum += w10; }
+                        if (h01 >= 0) { var w01 = (1 - tx) * tz; hSum += h01 * w01; wSum += w01; }
+                        if (h11 >= 0) { var w11 = tx * tz; hSum += h11 * w11; wSum += w11; }
+
+                        return wSum > 0 ? Math.max(0, hSum / wSum) : 0;
+                    }
+
+                    // 5-point car support (center + 4 wheels) so car never sinks on white slabs or seams
+                    function sampleCarSupport(px, pz, sinH, cosH) {
+                        var hw = 0.85;
+                        var hl = 1.35;
+                        var cY = samplePointHeight(px, pz);
+                        var flY = samplePointHeight(px + sinH * hl - cosH * hw, pz + cosH * hl + sinH * hw);
+                        var frY = samplePointHeight(px + sinH * hl + cosH * hw, pz + cosH * hl - sinH * hw);
+                        var rlY = samplePointHeight(px - sinH * hl - cosH * hw, pz - cosH * hl + sinH * hw);
+                        var rrY = samplePointHeight(px - sinH * hl + cosH * hw, pz - cosH * hl - sinH * hw);
+
+                        var wheelAvg = (flY + frY + rlY + rrY) * 0.25;
+                        var wheelMax = Math.max(flY, frY, rlY, rrY);
+                        var supportY = Math.max(cY, wheelAvg, wheelMax - 0.16);
+
+                        return {
+                            y: supportY,
+                            frontY: (flY + frY) * 0.5,
+                            rearY: (rlY + rrY) * 0.5,
+                            leftY: (flY + rlY) * 0.5,
+                            rightY: (frY + rrY) * 0.5
+                        };
+                    }
+
+                    function findRoadSpawn() {
+                        var bestScore = -1;
+                        var best = { x: 0, y: 0, z: 0, heading: 0 };
+                        var step = 6;
+                        var scanTop = cityBounds.maxY + 25;
+                        var dirs = [];
+                        for (var a = 0; a < 8; a++) {
+                            var ang = (a / 8) * Math.PI * 2;
+                            dirs.push({ ang: ang, dx: Math.sin(ang), dz: Math.cos(ang) });
+                        }
+
+                        var allCityPredicate = function (m) {
+                            return m === ground || cityAllMeshes.indexOf(m) !== -1;
+                        };
+                        var tallBuildingPredicate = function (m) {
+                            return !primaryRoadSet[m.uniqueId] && !slabSurfaceSet[m.uniqueId] && !fallbackRoadSet[m.uniqueId] && m !== ground && m.isEnabled();
+                        };
+
+                        for (var x = cityBounds.minX + 10; x <= cityBounds.maxX - 10; x += step) {
+                            for (var z = cityBounds.minZ + 10; z <= cityBounds.maxZ - 10; z += step) {
+                                downRay.origin.set(x, scanTop, z);
+                                downRay.length = scanTop + 10;
+                                var hit = scene.pickWithRay(downRay, allCityPredicate, false);
+                                if (!hit || !hit.hit || !hit.pickedMesh || !primaryRoadSet[hit.pickedMesh.uniqueId]) {
+                                    continue;
+                                }
+
+                                var nm = hit.pickedMesh.name || "";
+                                var isMainRoad = nm.indexOf("CityEngineMaterial_1_") !== -1 || nm.indexOf("CityEngineMaterial_3_") !== -1;
+                                if (!isMainRoad) continue;
+
+                                var hy = hit.pickedPoint.y;
+
+                                // Verify flat clearance around the car (no curb/wall spike within +-2.6 m)
+                                var flat = true;
+                                var offsets = [[2.6, 0], [-2.6, 0], [0, 2.6], [0, -2.6]];
+                                for (var k = 0; k < offsets.length; k++) {
+                                    downRay.origin.set(x + offsets[k][0], scanTop, z + offsets[k][1]);
+                                    downRay.length = scanTop + 10;
+                                    var h2 = scene.pickWithRay(downRay, allCityPredicate, false);
+                                    if (!h2 || !h2.hit || Math.abs(h2.pickedPoint.y - hy) > 0.45) {
+                                        flat = false;
+                                        break;
+                                    }
+                                }
+                                if (!flat) continue;
+
+                                for (var d = 0; d < dirs.length; d++) {
+                                    fwdRay.origin.set(x, hy + 1.8, z);
+                                    fwdRay.direction.set(dirs[d].dx, 0, dirs[d].dz);
+                                    fwdRay.length = 60;
+                                    var wallHit = scene.pickWithRay(fwdRay, tallBuildingPredicate, false);
+                                    var distFwd = (wallHit && wallHit.hit) ? wallHit.distance : 60;
+
+                                    var score = distFwd + (nm.indexOf("CityEngineMaterial_3_") !== -1 ? 4 : 0);
+                                    if (score > bestScore) {
+                                        bestScore = score;
+                                        best = { x: x, y: hy, z: z, heading: dirs[d].ang };
+                                    }
+                                }
+                            }
+                        }
+
+                        if (bestScore < 0) {
+                            best = { x: 0, y: 0, z: cityBounds.minZ - 12, heading: 0 };
+                        }
+                        return best;
+                    }
+
+                    // Car transform hierarchy: carRoot (X/Z/Y + Heading Yaw) -> carBodyPivot (Slope & Suspension Pitch/Roll)
+                    var carRoot = new BABYLON.TransformNode("carRoot", scene);
+                    var carBodyPivot = new BABYLON.TransformNode("carBodyPivot", scene);
+                    carBodyPivot.parent = carRoot;
+
+                    var wheels = [];
+                    var frontWheels = [];
+                    var carLoaded = false;
+                    var spawnState = { x: 0, y: 0, z: 0, heading: 0 };
+
+                    // Driving physics state
+                    var speed = 0;
+                    var heading = 0;
+                    var steerAngle = 0;
+                    var spinAngle = 0;
+                    var visualPitch = 0;
+                    var visualRoll = 0;
+                    var accelPitch = 0;
+                    var cornerRoll = 0;
+                    var wheelRadius = 0.36;
+                    var worldLimit = 360;
+                    var maxForwardSpeed = 28;
+                    var maxTurboSpeed = 44;
+                    var maxReverseSpeed = 12;
+                    var maxSteerAngle = BABYLON.Tools.ToRadians(28);
+                    var targetOffset = new BABYLON.Vector3(0, 1.35, 0);
+                    var desiredTarget = new BABYLON.Vector3();
+
+                    function resetCarToRoad() {
+                        carRoot.position.set(spawnState.x, spawnState.y, spawnState.z);
+                        heading = spawnState.heading;
+                        speed = 0;
+                        steerAngle = 0;
+                        visualPitch = 0;
+                        visualRoll = 0;
+                        accelPitch = 0;
+                        cornerRoll = 0;
+                        camera.alpha = -Math.PI / 2 - heading;
+                        camera.target.set(spawnState.x, spawnState.y + targetOffset.y, spawnState.z);
+                    }
+
+                    var cityPromise = BABYLON.SceneLoader.ImportMeshAsync(
+                        "",
+                        "./models/",
+                        "city.glb",
+                        scene,
+                        function (evt) {
+                            if (evt.lengthComputable && evt.total > 0) {
+                                progress.city = Math.min(1, evt.loaded / evt.total);
+                                updateProgress();
+                            }
+                        }
+                    );
+
+                    var carPromise = BABYLON.SceneLoader.ImportMeshAsync(
+                        "",
+                        "./models/",
+                        "carmodel.glb",
+                        scene,
+                        function (evt) {
+                            if (evt.lengthComputable && evt.total > 0) {
+                                progress.car = Math.min(1, evt.loaded / evt.total);
+                                updateProgress();
+                            }
+                        }
+                    );
+
+                    Promise.all([cityPromise, carPromise]).then(function (results) {
+                        var cityResult = results[0];
+                        var carResult = results[1];
+
+                        // --- Setup City on top of flat sandy ground (y = 0) ---
+                        var cityRoot = new BABYLON.TransformNode("cityRoot", scene);
+                        var cityMeshRoot = cityResult.meshes[0];
+                        cityMeshRoot.parent = cityRoot;
+
+                        // Scale city so 2-lane streets comfortably fit our Porsche 911 Turbo
+                        var cityScale = 1.8;
+                        cityRoot.scaling.setAll(cityScale);
+                        cityRoot.computeWorldMatrix(true);
+                        cityMeshRoot.computeWorldMatrix(true);
+                        cityResult.meshes.forEach(function (m) { m.computeWorldMatrix(true); });
+
+                        // Measure full city bounds after scaling
+                        var cMinX = Infinity, cMaxX = -Infinity;
+                        var cMinY = Infinity, cMaxY = -Infinity;
+                        var cMinZ = Infinity, cMaxZ = -Infinity;
+                        cityResult.meshes.forEach(function (m) {
+                            if (!m.getTotalVertices || m.getTotalVertices() === 0) return;
+                            var bb = m.getBoundingInfo().boundingBox;
+                            cMinX = Math.min(cMinX, bb.minimumWorld.x);
+                            cMaxX = Math.max(cMaxX, bb.maximumWorld.x);
+                            cMinY = Math.min(cMinY, bb.minimumWorld.y);
+                            cMaxY = Math.max(cMaxY, bb.maximumWorld.y);
+                            cMinZ = Math.min(cMinZ, bb.minimumWorld.z);
+                            cMaxZ = Math.max(cMaxZ, bb.maximumWorld.z);
+                        });
+
+                        // Center city horizontally around (0, 0) and rest bottom flush on sandy ground y = 0
+                        var cityCenterX = (cMinX + cMaxX) * 0.5;
+                        var cityCenterZ = (cMinZ + cMaxZ) * 0.5;
+                        cityRoot.position.set(-cityCenterX, -cMinY, -cityCenterZ);
+                        cityRoot.computeWorldMatrix(true);
+                        cityMeshRoot.computeWorldMatrix(true);
+
+                        cityBounds = {
+                            minX: cMinX - cityCenterX,
+                            maxX: cMaxX - cityCenterX,
+                            minZ: cMinZ - cityCenterZ,
+                            maxZ: cMaxZ - cityCenterZ,
+                            maxY: cMaxY - cMinY
+                        };
+
+                        // Classify city meshes before merging & heightmap baking
+                        var primaryRoadRegex = /^CityEngineMaterial(_(1|3|4|5|6|7|8|9|10|11|13|14))?_m_/;
+                        var fallbackRoadRegex = /^CityEngineMaterial_2_m_/;
+                        var roadAndSlabMeshes = [];
+                        var slabMeshes = [];
+                        var fallbackMeshes = [];
+                        var bldgBuckets = {};
+                        var CHUNK_GRID = 3;
+                        var spanX = Math.max(1, cityBounds.maxX - cityBounds.minX);
+                        var spanZ = Math.max(1, cityBounds.maxZ - cityBounds.minZ);
+
+                        cityResult.meshes.forEach(function (m) {
+                            m.computeWorldMatrix(true);
+                            if (!m.getTotalVertices || m.getTotalVertices() === 0) return;
+                            m.refreshBoundingInfo(true);
+
+                            cityAllMeshes.push(m);
+                            m.receiveShadows = false;
+                            m.isPickable = true; // needed once for findRoadSpawn()
+
+                            var nm = m.name || "";
+                            var bb = m.getBoundingInfo().boundingBox;
+                            var isPrim = primaryRoadRegex.test(nm);
+                            var isFb = fallbackRoadRegex.test(nm);
+                            var isLowSlab = !isPrim && !isFb && bb.maximumWorld.y <= 5.2 && bb.minimumWorld.y < 3.4;
+
+                            if (isPrim) {
+                                primaryRoadSet[m.uniqueId] = true;
+                                roadAndSlabMeshes.push(m);
+                            } else if (isFb) {
+                                fallbackRoadSet[m.uniqueId] = true;
+                                fallbackMeshes.push(m);
+                            } else if (isLowSlab) {
+                                slabSurfaceSet[m.uniqueId] = true;
+                                slabMeshes.push(m);
+                            } else {
+                                var cx = (bb.minimumWorld.x + bb.maximumWorld.x) * 0.5;
+                                var cz = (bb.minimumWorld.z + bb.maximumWorld.z) * 0.5;
+                                var gx = Math.min(CHUNK_GRID - 1, Math.max(0, Math.floor(((cx - cityBounds.minX) / spanX) * CHUNK_GRID)));
+                                var gz = Math.min(CHUNK_GRID - 1, Math.max(0, Math.floor(((cz - cityBounds.minZ) / spanZ) * CHUNK_GRID)));
+                                var bk = gx + "_" + gz;
+                                if (!bldgBuckets[bk]) bldgBuckets[bk] = [];
+                                bldgBuckets[bk].push(m);
+                            }
+                        });
+
+                        // Find best spawn road & bake 0.4m height grid BEFORE merging/disabling picking
+                        loadingText.textContent = "Optimizing city & road map...";
+                        spawnState = findRoadSpawn();
+
+                        var allDriveable = roadAndSlabMeshes.concat(slabMeshes, fallbackMeshes);
+                        buildCityHeightGrid(allDriveable);
+
+                        // Merge static road & white-slab meshes by material (collapses ~80 draw calls to ~12!)
+                        var mergedRoads = mergeGroupByMaterial(roadAndSlabMeshes, "cityRoadMerged")
+                            .concat(mergeGroupByMaterial(slabMeshes, "citySlabMerged"))
+                            .concat(fallbackMeshes);
+
+                        mergedRoads.forEach(function (m) {
+                            m.isPickable = false;
+                            m.receiveShadows = false;
+                            m.computeWorldMatrix(true);
+                            m.refreshBoundingInfo(true);
+                            m.freezeWorldMatrix();
+                            m.doNotSyncBoundingInfo = true;
+                            if (m.material && typeof m.material.freeze === "function") {
+                                m.material.freeze();
+                            }
+                        });
+
+                        // Merge buildings inside each 3x3 spatial chunk by material for minimal draw calls
+                        Object.keys(bldgBuckets).forEach(function (bk) {
+                            var mergedList = mergeGroupByMaterial(bldgBuckets[bk], "cityChunk_" + bk);
+                            mergedList.forEach(function (m) {
+                                m.isPickable = false;
+                                m.receiveShadows = false;
+                                m.computeWorldMatrix(true);
+                                m.refreshBoundingInfo(true);
+                                m.freezeWorldMatrix();
+                                m.doNotSyncBoundingInfo = true;
+                                if (m.material && typeof m.material.freeze === "function") {
+                                    m.material.freeze();
+                                }
+                                var bb = m.getBoundingInfo().boundingBox;
+                                chunkItems.push({
+                                    mesh: m,
+                                    minX: bb.minimumWorld.x,
+                                    maxX: bb.maximumWorld.x,
+                                    minZ: bb.minimumWorld.z,
+                                    maxZ: bb.maximumWorld.z,
+                                    visible: true
+                                });
+                            });
+                        });
+                        totalChunkMeshes = chunkItems.length;
+
+                        // --- Setup Porsche 911 Turbo (kill expensive transmission RTT & coat overdraw, merge static body) ---
+                        var rootMesh = carResult.meshes[0];
+                        rootMesh.parent = carBodyPivot;
+
+                        var tireNames = ["Object_9", "Object_12", "Object_89", "Object_118"];
+                        var skipCarMeshes = {
+                            "Object_140": true,  // Sketchfab baked floor plane
+                            "Plane.015_62": true,
+                            "Object_32": true,   // 43k-tri transparent coat shell over paint (heavy overdraw!)
+                            "Object_122": true   // 2.2k-tri interior mirror hanging ornament
+                        };
+                        var tireMeshes = [];
+
+                        carResult.meshes.forEach(function (mesh) {
+                            var mat = mesh.material;
+                            var matName = mat && mat.name ? mat.name : "";
+                            if (mat && mat.subSurface && mat.subSurface.isRefractionEnabled) {
+                                // Prevent Babylon's TransmissionHelper from rendering the entire scene twice per frame!
+                                mat.subSurface.isRefractionEnabled = false;
+                                mat.alpha = 0.25;
+                            }
+                            if (skipCarMeshes[mesh.name] || matName === "material_0") {
+                                mesh.isVisible = false;
+                                mesh.setEnabled(false);
+                                return;
+                            }
+                            mesh.isPickable = false;
+                            mesh.receiveShadows = false;
+                            if (tireNames.indexOf(mesh.name) !== -1) {
+                                tireMeshes.push(mesh);
+                            }
+                        });
+
+                        if (scene._transmissionHelper) {
+                            scene._transmissionHelper.dispose();
+                            scene._transmissionHelper = null;
+                        }
+                        if (typeof scene.disablePrePassRenderer === "function") {
+                            scene.disablePrePassRenderer();
+                        }
+
+                        carRoot.computeWorldMatrix(true);
+                        carBodyPivot.computeWorldMatrix(true);
+                        rootMesh.computeWorldMatrix(true);
+                        carResult.meshes.forEach(function (m) { m.computeWorldMatrix(true); });
+
+                        // Seat car horizontally centered with all 4 tire bottoms flush on y = 0
+                        if (tireMeshes.length > 0) {
+                            var minX = Infinity, maxX = -Infinity;
+                            var minY = Infinity, maxY = -Infinity;
+                            var minZ = Infinity, maxZ = -Infinity;
+                            tireMeshes.forEach(function (t) {
+                                var bb = t.getBoundingInfo().boundingBox;
+                                minX = Math.min(minX, bb.minimumWorld.x);
+                                maxX = Math.max(maxX, bb.maximumWorld.x);
+                                minY = Math.min(minY, bb.minimumWorld.y);
+                                maxY = Math.max(maxY, bb.maximumWorld.y);
+                                minZ = Math.min(minZ, bb.minimumWorld.z);
+                                maxZ = Math.max(maxZ, bb.maximumWorld.z);
+                            });
+                            var centerX = (minX + maxX) * 0.5;
+                            var centerZ = (minZ + maxZ) * 0.5;
+                            rootMesh.position.x -= centerX;
+                            rootMesh.position.y -= minY;
+                            rootMesh.position.z -= centerZ;
+                            wheelRadius = Math.max(0.2, (maxY - minY) * 0.5);
+                        }
+
+                        rootMesh.computeWorldMatrix(true);
+                        carResult.meshes.forEach(function (m) { m.computeWorldMatrix(true); });
+
+                        // Create clean steer -> spin pivots for each wheel & straighten pre-turned front wheels
+                        var wheelConfigs = [
+                            { nodeName: "Circle.037_2", tireName: "Object_12", isFront: true },
+                            { nodeName: "Circle.051_37", tireName: "Object_89", isFront: true },
+                            { nodeName: "Circle.038_1", tireName: "Object_9", isFront: false },
+                            { nodeName: "Circle.050_51", tireName: "Object_118", isFront: false }
+                        ];
+                        var wheelMeshIds = {};
+
+                        wheelConfigs.forEach(function (cfg) {
+                            var wheelNode = scene.getTransformNodeByName(cfg.nodeName) || scene.getMeshByName(cfg.nodeName);
+                            var tireMesh = scene.getMeshByName(cfg.tireName);
+                            if (!wheelNode || !tireMesh) return;
+
+                            wheelNode.computeWorldMatrix(true);
+                            tireMesh.computeWorldMatrix(true);
+
+                            var center = tireMesh.getBoundingInfo().boundingBox.centerWorld.clone();
+
+                            var steerPivot = new BABYLON.TransformNode(cfg.nodeName + "_steerPivot", scene);
+                            steerPivot.parent = carBodyPivot;
+                            steerPivot.position.copyFrom(center);
+
+                            var spinPivot = new BABYLON.TransformNode(cfg.nodeName + "_spinPivot", scene);
+                            spinPivot.parent = steerPivot;
+
+                            var baseSteerFix = 0;
+                            if (cfg.isFront) {
+                                var axle = BABYLON.Vector3.TransformNormal(BABYLON.Axis.X, wheelNode.getWorldMatrix());
+                                axle.y = 0;
+                                if (axle.lengthSquared() > 0.0001) {
+                                    if (axle.x < 0) axle.scaleInPlace(-1);
+                                    baseSteerFix = Math.atan2(axle.z, axle.x);
+                                }
+                            }
+
+                            steerPivot.computeWorldMatrix(true);
+                            spinPivot.computeWorldMatrix(true);
+                            wheelNode.setParent(spinPivot);
+
+                            // Track child wheel meshes so static body merging keeps wheels independent
+                            if (typeof wheelNode.getChildMeshes === "function") {
+                                wheelNode.getChildMeshes(false).forEach(function (wm) {
+                                    wheelMeshIds[wm.uniqueId] = true;
+                                    wm.doNotSyncBoundingInfo = true;
+                                    wm.alwaysSelectAsActiveMesh = true;
+                                });
+                            }
+
+                            if (cfg.isFront) {
+                                steerPivot.rotation.y = baseSteerFix;
+                            }
+
+                            var entry = {
+                                steerPivot: steerPivot,
+                                spinPivot: spinPivot,
+                                baseSteerFix: baseSteerFix,
+                                isFront: cfg.isFront
+                            };
+                            wheels.push(entry);
+                            if (cfg.isFront) frontWheels.push(entry);
+                        });
+
+                        // Merge all static non-wheel car meshes by material (~65 draw calls -> ~10 draw calls!)
+                        var staticCarMeshes = [];
+                        carResult.meshes.forEach(function (m) {
+                            if (!m.isEnabled() || !m.isVisible) return;
+                            if (wheelMeshIds[m.uniqueId]) return;
+                            if (!m.getTotalVertices || m.getTotalVertices() === 0) return;
+                            m.computeWorldMatrix(true);
+                            staticCarMeshes.push(m);
+                        });
+
+                        var mergedCarMeshes = mergeGroupByMaterial(staticCarMeshes, "carBodyMerged");
+                        mergedCarMeshes.forEach(function (m) {
+                            m.parent = carBodyPivot;
+                            m.isPickable = false;
+                            m.receiveShadows = false;
+                            m.doNotSyncBoundingInfo = true;
+                            m.alwaysSelectAsActiveMesh = true;
+                        });
+
+                        // Soft 2-triangle under-car contact shadow (replaces expensive 240k-tri shadow map pass)
+                        var shadowTex = new BABYLON.DynamicTexture("carContactShadowTex", 128, scene, true);
+                        var sCtx = shadowTex.getContext();
+                        var grad = sCtx.createRadialGradient(64, 64, 14, 64, 64, 62);
+                        grad.addColorStop(0, "rgba(10, 12, 16, 0.58)");
+                        grad.addColorStop(0.65, "rgba(10, 12, 16, 0.34)");
+                        grad.addColorStop(1, "rgba(10, 12, 16, 0.0)");
+                        sCtx.clearRect(0, 0, 128, 128);
+                        sCtx.fillStyle = grad;
+                        sCtx.fillRect(0, 0, 128, 128);
+                        shadowTex.hasAlpha = true;
+                        shadowTex.update();
+
+                        var carShadowDisc = BABYLON.MeshBuilder.CreateGround("carContactShadow", { width: 2.9, height: 5.4 }, scene);
+                        carShadowDisc.parent = carBodyPivot;
+                        carShadowDisc.position.y = 0.035;
+                        carShadowDisc.isPickable = false;
+                        carShadowDisc.doNotSyncBoundingInfo = true;
+                        carShadowDisc.alwaysSelectAsActiveMesh = true;
+                        var shadowMat = new BABYLON.StandardMaterial("carShadowMat", scene);
+                        shadowMat.diffuseTexture = shadowTex;
+                        shadowMat.opacityTexture = shadowTex;
+                        shadowMat.disableLighting = true;
+                        shadowMat.emissiveColor = new BABYLON.Color3(0, 0, 0);
+                        shadowMat.depthWrite = false;
+                        shadowMat.freeze();
+                        carShadowDisc.material = shadowMat;
+
+                        // Freeze all car materials & lock material dirty checks for maximum FPS
+                        scene.materials.forEach(function (mat) {
+                            if (mat && mat.name !== "skyMaterial" && typeof mat.freeze === "function") {
+                                mat.freeze();
+                            }
+                        });
+                        scene.blockMaterialDirtyMechanism = true;
+                        scene.cleanCachedTextureBuffer();
+
+                        // Place the Porsche cleanly on the open road & activate nearby chunks
+                        resetCarToRoad();
+                        updateChunks(spawnState.x, spawnState.z, true);
+                        carLoaded = true;
+
+                        loadingBar.style.width = "100%";
+                        loadingText.textContent = "Ready!";
+                        setTimeout(function () {
+                            overlay.classList.add("hidden");
+                        }, 200);
+                    }).catch(function (err) {
+                        console.error("Failed to load models:", err);
+                        loadingTitle.textContent = "Model Load Error";
+                        loadingText.textContent = "city.glb ya carmodel.glb load nahi ho paya. Console check karein.";
+                    });
+
+                    // Main driving & O(1) height-grid loop
+                    var hudTimer = 0;
+                    scene.onBeforeRenderObservable.add(function () {
+                        var dt = Math.min(engine.getDeltaTime() * 0.001, 0.05);
+                        if (!carLoaded) return;
+
+                        var throttle = (keys["KeyW"] || keys["w"] || keys["ArrowUp"] || touchInput.forward) ? 1 : 0;
+                        var brakeRev = (keys["KeyS"] || keys["s"] || keys["ArrowDown"] || touchInput.brake) ? 1 : 0;
+                        var steerLeft = (keys["KeyA"] || keys["a"] || keys["ArrowLeft"] || touchInput.left) ? 1 : 0;
+                        var steerRight = (keys["KeyD"] || keys["d"] || keys["ArrowRight"] || touchInput.right) ? 1 : 0;
+                        var turbo = (keys["ShiftLeft"] || keys["ShiftRight"] || keys["shift"] || touchInput.turbo) ? 1 : 0;
+                        var handbrake = keys["Space"] || keys[" "] ? 1 : 0;
+
+                        if (keys["KeyR"] || keys["r"]) {
+                            resetCarToRoad();
+                        }
+
+                        var prevSpeed = speed;
+                        var topSpeed = turbo ? maxTurboSpeed : maxForwardSpeed;
+                        var accelRate = turbo ? 22 : 14;
+
+                        if (handbrake) {
+                            var hbDecel = 32 * dt;
+                            if (Math.abs(speed) <= hbDecel) speed = 0;
+                            else speed -= Math.sign(speed) * hbDecel;
+                        } else if (throttle) {
+                            speed += accelRate * dt;
+                            if (speed > topSpeed) speed = BABYLON.Scalar.Lerp(speed, topSpeed, 3 * dt);
+                        } else if (brakeRev) {
+                            if (speed > 0.5) {
+                                speed -= 28 * dt;
+                            } else {
+                                speed -= 10 * dt;
+                                if (speed < -maxReverseSpeed) speed = -maxReverseSpeed;
+                            }
+                        } else {
+                            var drag = (1.6 + Math.abs(speed) * 0.08) * dt;
+                            if (Math.abs(speed) <= drag) speed = 0;
+                            else speed -= Math.sign(speed) * drag;
+                        }
+
+                        // Steering
+                        var steerInput = steerRight - steerLeft;
+                        var targetSteer = steerInput * maxSteerAngle;
+                        steerAngle = BABYLON.Scalar.Lerp(steerAngle, targetSteer, 1 - Math.exp(-9 * dt));
+
+                        if (Math.abs(speed) > 0.15) {
+                            var speedFactor = BABYLON.Scalar.Clamp(Math.abs(speed) / 8, 0.2, 1.0);
+                            var highSpeedDamp = BABYLON.Scalar.Lerp(1.0, 0.55, BABYLON.Scalar.Clamp(Math.abs(speed) / maxTurboSpeed, 0, 1));
+                            var turnRate = steerAngle * 2.15 * speedFactor * highSpeedDamp;
+                            heading += turnRate * Math.sign(speed) * dt;
+                        }
+
+                        var sinH = Math.sin(heading);
+                        var cosH = Math.cos(heading);
+                        var moveStep = speed * dt;
+
+                        // Smooth driving across all roads, white slabs & sandy earth
+                        carRoot.position.x = BABYLON.Scalar.Clamp(carRoot.position.x + sinH * moveStep, -worldLimit, worldLimit);
+                        carRoot.position.z = BABYLON.Scalar.Clamp(carRoot.position.z + cosH * moveStep, -worldLimit, worldLimit);
+
+                        if (Math.abs(carRoot.position.x) >= worldLimit || Math.abs(carRoot.position.z) >= worldLimit) {
+                            speed *= 0.6;
+                        }
+
+                        // Instant O(1) 5-point tire + center lookup (ZERO raycasts!)
+                        var px = carRoot.position.x;
+                        var pz = carRoot.position.z;
+                        var curY = carRoot.position.y;
+                        var sup = sampleCarSupport(px, pz, sinH, cosH);
+                        var rawGroundY = sup.y;
+
+                        // Hard floor constraint: push UP immediately if surface is above tires, ease DOWN smoothly on drops
+                        var nextY;
+                        if (rawGroundY > curY) {
+                            nextY = BABYLON.Scalar.Lerp(curY, rawGroundY, 1 - Math.exp(-32 * dt));
+                            if (nextY < rawGroundY - 0.04) {
+                                nextY = rawGroundY - 0.04;
+                            }
+                        } else if (rawGroundY < curY - 0.05) {
+                            nextY = Math.max(rawGroundY, curY - 7.5 * dt);
+                        } else {
+                            nextY = rawGroundY;
+                        }
+                        carRoot.position.y = Math.max(0, nextY);
+                        carRoot.rotation.set(0, heading, 0);
+
+                        // Subtle suspension pitch & roll + 4-wheel slope alignment
+                        var linearAccel = dt > 0.0001 ? (speed - prevSpeed) / dt : 0;
+                        var desiredAccelPitch = BABYLON.Scalar.Clamp(-linearAccel * 0.0018, -0.045, 0.045);
+                        var desiredCornerRoll = BABYLON.Scalar.Clamp(steerAngle * (speed / 28) * 0.075, -0.065, 0.065);
+                        accelPitch = BABYLON.Scalar.Lerp(accelPitch, desiredAccelPitch, 1 - Math.exp(-7 * dt));
+                        cornerRoll = BABYLON.Scalar.Lerp(cornerRoll, desiredCornerRoll, 1 - Math.exp(-7 * dt));
+
+                        var terrainPitch = BABYLON.Scalar.Clamp(-Math.atan2(sup.frontY - sup.rearY, 2.7), -0.18, 0.18);
+                        var terrainRoll = BABYLON.Scalar.Clamp(Math.atan2(sup.rightY - sup.leftY, 1.7), -0.18, 0.18);
+                        var tiltLerp = 1 - Math.exp(-8 * dt);
+                        visualPitch = BABYLON.Scalar.Lerp(visualPitch, terrainPitch + accelPitch, tiltLerp);
+                        visualRoll = BABYLON.Scalar.Lerp(visualRoll, terrainRoll + cornerRoll, tiltLerp);
+                        carBodyPivot.rotation.set(visualPitch, 0, visualRoll);
+
+                        // Spin all 4 wheels & steer front wheels
+                        spinAngle += (speed / wheelRadius) * dt;
+                        for (var i = 0; i < wheels.length; i++) {
+                            wheels[i].spinPivot.rotation.x = spinAngle;
+                        }
+                        for (var j = 0; j < frontWheels.length; j++) {
+                            frontWheels[j].steerPivot.rotation.y = frontWheels[j].baseSteerFix + steerAngle;
+                        }
+
+                        // Update visible spatial building chunks only when car moves > 6 units
+                        updateChunks(px, pz, false);
+
+                        // Overhead camera strictly ABOVE the car, smoothly following the car
+                        desiredTarget.set(px, carRoot.position.y + 0.8, pz);
+                        BABYLON.Vector3.LerpToRef(camera.target, desiredTarget, 1 - Math.exp(-12 * dt), camera.target);
+
+                        var idleSinceDrag = performance.now() - lastUserOrbitTime;
+                        if (!isPointerDown && idleSinceDrag > 900 && speed > 0.8) {
+                            var desiredAlpha = -Math.PI / 2 - heading;
+                            var alphaDiff = Math.atan2(
+                                Math.sin(desiredAlpha - camera.alpha),
+                                Math.cos(desiredAlpha - camera.alpha)
+                            );
+                            camera.alpha += alphaDiff * (1 - Math.exp(-3.5 * dt));
+                        }
+
+                        // Throttle HUD DOM updates to ~10 Hz so DOM reflow never stutters render loop
+                        hudTimer += dt;
+                        if (hudTimer >= 0.1) {
+                            hudTimer = 0;
+                            if (speedEl) {
+                                speedEl.textContent = Math.round(Math.abs(speed) * 3.6);
+                            }
+                            if (coordsEl) {
+                                coordsEl.textContent =
+                                    "Pos: X " + px.toFixed(1) + ", Z " + pz.toFixed(1) +
+                                    "  •  Chunks: " + activeMeshCount + "/" + totalChunkMeshes +
+                                    "  •  " + Math.round(engine.getFps()) + " FPS";
+                            }
+                        }
+                    });
+                }
+
+                setupCityAndCar(scene, camera, ground);
+
+                return scene;
+            };
+
+            var scene = createScene();
+
+            engine.runRenderLoop(function () {
+                scene.render();
+            });
+
+            window.addEventListener("resize", function () {
+                engine.resize();
+            });
+        });
+    </script>
+</body>
+
+</html>
