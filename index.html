@@ -33,17 +33,52 @@
             outline: none;
         }
 
-        #hud {
+        #minimapWrap {
             position: fixed;
             top: max(12px, env(safe-area-inset-top));
             left: max(12px, env(safe-area-inset-left));
-            padding: 10px 14px;
+            width: 148px;
+            height: 148px;
+            border-radius: 14px;
+            overflow: hidden;
+            background: rgba(15, 23, 42, 0.78);
+            border: 2px solid rgba(255, 255, 255, 0.25);
+            box-shadow: 0 8px 22px rgba(15, 23, 42, 0.45);
+            backdrop-filter: blur(6px);
+            pointer-events: none;
+            user-select: none;
+            z-index: 5;
+        }
+
+        #minimapCanvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        #minimapTag {
+            position: absolute;
+            top: 5px;
+            left: 7px;
+            font-size: 9px;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            color: rgba(248, 250, 252, 0.85);
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+            pointer-events: none;
+        }
+
+        #hud {
+            position: fixed;
+            top: calc(max(12px, env(safe-area-inset-top)) + 158px);
+            left: max(12px, env(safe-area-inset-left));
+            padding: 8px 12px;
             background: rgba(15, 23, 42, 0.55);
             color: #f8fafc;
             border-radius: 10px;
             backdrop-filter: blur(6px);
-            font-size: 13px;
-            line-height: 1.45;
+            font-size: 12px;
+            line-height: 1.4;
             pointer-events: none;
             user-select: none;
             border: 1px solid rgba(255, 255, 255, 0.15);
@@ -52,7 +87,7 @@
 
         #hud strong {
             display: block;
-            font-size: 14px;
+            font-size: 13px;
             margin-bottom: 2px;
         }
 
@@ -323,14 +358,19 @@
             #hud .desktop-keys {
                 display: none;
             }
+            #minimapWrap {
+                width: 108px;
+                height: 108px;
+                border-radius: 12px;
+            }
             #hud {
-                padding: 7px 10px;
-                font-size: 11px;
+                top: calc(max(12px, env(safe-area-inset-top)) + 116px);
+                padding: 5px 8px;
+                font-size: 10px;
                 max-width: 46vw;
             }
             #hud strong {
-                font-size: 12px;
-                margin-bottom: 0;
+                display: none;
             }
             #speedometer {
                 padding: 7px 12px;
@@ -369,6 +409,10 @@
 
 <body>
     <canvas id="canvas"></canvas>
+    <div id="minimapWrap">
+        <canvas id="minimapCanvas" width="220" height="220"></canvas>
+        <div id="minimapTag">CITY MAP &bull; N↑</div>
+    </div>
     <div id="hud">
         <strong>Porsche 911 Turbo</strong>
         <span class="desktop-keys">
@@ -1473,6 +1517,159 @@
                         return res;
                     }
 
+                    // Top-left City Minimap (pre-baked static city background + fast live car arrow)
+                    var minimapCanvas = document.getElementById("minimapCanvas");
+                    var minimapCtx = minimapCanvas ? minimapCanvas.getContext("2d") : null;
+                    var mapBgCanvas = null;
+                    var minimapInfo = null;
+
+                    function drawTriSetOnMap(ctx, meshes, fillStyle, info) {
+                        var vA = new BABYLON.Vector3();
+                        var vB = new BABYLON.Vector3();
+                        var vC = new BABYLON.Vector3();
+                        var W = info.size;
+                        var cx = info.cx;
+                        var cz = info.cz;
+                        var span = info.span;
+
+                        ctx.fillStyle = fillStyle;
+                        ctx.beginPath();
+                        for (var mi = 0; mi < meshes.length; mi++) {
+                            var m = meshes[mi];
+                            var pos = m.getVerticesData(BABYLON.VertexBuffer.PositionKind);
+                            if (!pos) continue;
+                            var idx = m.getIndices();
+                            var wm = m.getWorldMatrix();
+                            var triCount = idx ? idx.length : (pos.length / 3);
+                            for (var i = 0; i < triCount; i += 3) {
+                                var i0 = (idx ? idx[i] : i) * 3;
+                                var i1 = (idx ? idx[i + 1] : i + 1) * 3;
+                                var i2 = (idx ? idx[i + 2] : i + 2) * 3;
+
+                                vA.set(pos[i0], pos[i0 + 1], pos[i0 + 2]);
+                                vB.set(pos[i1], pos[i1 + 1], pos[i1 + 2]);
+                                vC.set(pos[i2], pos[i2 + 1], pos[i2 + 2]);
+                                BABYLON.Vector3.TransformCoordinatesToRef(vA, wm, vA);
+                                BABYLON.Vector3.TransformCoordinatesToRef(vB, wm, vB);
+                                BABYLON.Vector3.TransformCoordinatesToRef(vC, wm, vC);
+
+                                var ux = vB.x - vA.x, uy = vB.y - vA.y, uz = vB.z - vA.z;
+                                var vx = vC.x - vA.x, vy = vC.y - vA.y, vz = vC.z - vA.z;
+                                var nx = uy * vz - uz * vy;
+                                var ny = uz * vx - ux * vz;
+                                var nz = ux * vy - uy * vx;
+                                var len = Math.hypot(nx, ny, nz) || 1;
+                                if (Math.abs(ny) / len < 0.45) continue;
+
+                                ctx.moveTo(((vA.x - cx) / span + 0.5) * W, (0.5 - (vA.z - cz) / span) * W);
+                                ctx.lineTo(((vB.x - cx) / span + 0.5) * W, (0.5 - (vB.z - cz) / span) * W);
+                                ctx.lineTo(((vC.x - cx) / span + 0.5) * W, (0.5 - (vC.z - cz) / span) * W);
+                                ctx.closePath();
+                            }
+                        }
+                        ctx.fill();
+                    }
+
+                    function buildCityMinimap(roadMeshes, slabMeshes) {
+                        if (!minimapCanvas || !minimapCtx) return;
+                        var size = minimapCanvas.width;
+                        var minX = boundaryGrid ? boundaryGrid.minX : cityBounds.minX - 12;
+                        var maxX = boundaryGrid ? boundaryGrid.maxX : cityBounds.maxX + 12;
+                        var minZ = boundaryGrid ? boundaryGrid.minZ : cityBounds.minZ - 12;
+                        var maxZ = boundaryGrid ? boundaryGrid.maxZ : cityBounds.maxZ + 12;
+                        var cx = (minX + maxX) * 0.5;
+                        var cz = (minZ + maxZ) * 0.5;
+                        var span = Math.max(maxX - minX, maxZ - minZ) * 1.04;
+
+                        minimapInfo = { size: size, cx: cx, cz: cz, span: span };
+                        mapBgCanvas = document.createElement("canvas");
+                        mapBgCanvas.width = size;
+                        mapBgCanvas.height = size;
+                        var ctx = mapBgCanvas.getContext("2d");
+
+                        // Dark outer desert background
+                        ctx.fillStyle = "#1c1917";
+                        ctx.fillRect(0, 0, size, size);
+
+                        // Shade playable sand zone (inside invisible boundary)
+                        if (boundaryGrid) {
+                            var img = ctx.getImageData(0, 0, size, size);
+                            var pxData = img.data;
+                            for (var py = 0; py < size; py++) {
+                                var wz = cz + (0.5 - py / size) * span;
+                                for (var px = 0; px < size; px++) {
+                                    var wx = cx + (px / size - 0.5) * span;
+                                    var d = sampleBoundaryDist(wx, wz);
+                                    if (d <= MAX_SAND_DIST) {
+                                        var idx = (py * size + px) * 4;
+                                        var isEdge = d > MAX_SAND_DIST - 1.4;
+                                        pxData[idx]     = isEdge ? 148 : 74;
+                                        pxData[idx + 1] = isEdge ? 108 : 58;
+                                        pxData[idx + 2] = isEdge ? 58  : 42;
+                                        pxData[idx + 3] = 255;
+                                    }
+                                }
+                            }
+                            ctx.putImageData(img, 0, 0);
+                        }
+
+                        // City courtyard slabs + streets/roads
+                        drawTriSetOnMap(ctx, slabMeshes, "#64748b", minimapInfo);
+                        drawTriSetOnMap(ctx, roadMeshes, "#cbd5e1", minimapInfo);
+
+                        // Building footprints / walls
+                        if (wallGrid && wallGrid.segs) {
+                            ctx.strokeStyle = "#0f172a";
+                            ctx.lineWidth = 2.0;
+                            ctx.beginPath();
+                            for (var i = 0; i < wallGrid.segs.length; i++) {
+                                var s = wallGrid.segs[i];
+                                ctx.moveTo(((s.x1 - cx) / span + 0.5) * size, (0.5 - (s.z1 - cz) / span) * size);
+                                ctx.lineTo(((s.x2 - cx) / span + 0.5) * size, (0.5 - (s.z2 - cz) / span) * size);
+                            }
+                            ctx.stroke();
+                        }
+                    }
+
+                    function renderMinimap(px, pz, carHeading) {
+                        if (!minimapCtx || !mapBgCanvas || !minimapInfo) return;
+                        var size = minimapInfo.size;
+                        minimapCtx.drawImage(mapBgCanvas, 0, 0);
+
+                        var mx = ((px - minimapInfo.cx) / minimapInfo.span + 0.5) * size;
+                        var my = (0.5 - (pz - minimapInfo.cz) / minimapInfo.span) * size;
+
+                        minimapCtx.save();
+                        minimapCtx.translate(mx, my);
+                        minimapCtx.rotate(carHeading);
+
+                        // Subtle headlight direction cone
+                        minimapCtx.fillStyle = "rgba(56, 189, 248, 0.25)";
+                        minimapCtx.beginPath();
+                        minimapCtx.moveTo(0, -2);
+                        minimapCtx.lineTo(-10, -22);
+                        minimapCtx.lineTo(10, -22);
+                        minimapCtx.closePath();
+                        minimapCtx.fill();
+
+                        // Bright glowing car directional arrow
+                        minimapCtx.shadowColor = "rgba(0, 0, 0, 0.85)";
+                        minimapCtx.shadowBlur = 4;
+                        minimapCtx.fillStyle = "#f97316";
+                        minimapCtx.strokeStyle = "#ffffff";
+                        minimapCtx.lineWidth = 2;
+                        minimapCtx.beginPath();
+                        minimapCtx.moveTo(0, -9);
+                        minimapCtx.lineTo(6.5, 6);
+                        minimapCtx.lineTo(0, 3);
+                        minimapCtx.lineTo(-6.5, 6);
+                        minimapCtx.closePath();
+                        minimapCtx.fill();
+                        minimapCtx.stroke();
+
+                        minimapCtx.restore();
+                    }
+
                     // Dynamic chunk culling: toggle spatial building groups around the car
                     function updateChunks(px, pz, force) {
                         if (!force) {
@@ -1801,6 +1998,7 @@
                         });
                         buildBuildingWalls(allBldgMeshes);
                         buildCityBoundary();
+                        buildCityMinimap(roadAndSlabMeshes, slabMeshes);
 
                         // Merge static road & white-slab meshes by material (collapses ~80 draw calls to ~12!)
                         var mergedRoads = mergeGroupByMaterial(roadAndSlabMeshes, "cityRoadMerged")
@@ -2047,6 +2245,7 @@
                         // Place the Porsche cleanly on the open road & activate nearby chunks
                         resetCarToRoad();
                         updateChunks(spawnState.x, spawnState.z, true);
+                        renderMinimap(spawnState.x, spawnState.z, spawnState.heading);
                         carLoaded = true;
 
                         loadingBar.style.width = "100%";
@@ -2205,10 +2404,11 @@
                             camera.beta = BABYLON.Scalar.Lerp(camera.beta, BABYLON.Tools.ToRadians(79), 1 - Math.exp(-2.5 * dt));
                         }
 
-                        // Throttle HUD DOM updates to ~10 Hz so DOM reflow never stutters render loop
+                        // Throttle HUD & minimap updates to ~15 Hz so DOM/canvas redraws never stutter render loop
                         hudTimer += dt;
-                        if (hudTimer >= 0.1) {
+                        if (hudTimer >= 0.065) {
                             hudTimer = 0;
+                            renderMinimap(px, pz, heading);
                             if (speedEl) {
                                 speedEl.textContent = Math.round(Math.abs(speed) * 3.6);
                             }
