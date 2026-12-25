@@ -1916,7 +1916,7 @@
                         rootMesh.computeWorldMatrix(true);
                         carResult.meshes.forEach(function (m) { m.computeWorldMatrix(true); });
 
-                        // Create clean steer -> spin pivots for each wheel & straighten pre-turned front wheels
+                        // Create clean steer -> spin -> align pivots so baked wheel angle is straightened INSIDE spinPivot (zero wobble!)
                         var wheelConfigs = [
                             { nodeName: "Circle.037_2", tireName: "Object_12", isFront: true },
                             { nodeName: "Circle.051_37", tireName: "Object_89", isFront: true },
@@ -1942,19 +1942,33 @@
                             var spinPivot = new BABYLON.TransformNode(cfg.nodeName + "_spinPivot", scene);
                             spinPivot.parent = steerPivot;
 
-                            var baseSteerFix = 0;
-                            if (cfg.isFront) {
-                                var axle = BABYLON.Vector3.TransformNormal(BABYLON.Axis.X, wheelNode.getWorldMatrix());
-                                axle.y = 0;
-                                if (axle.lengthSquared() > 0.0001) {
-                                    if (axle.x < 0) axle.scaleInPlace(-1);
-                                    baseSteerFix = Math.atan2(axle.z, axle.x);
-                                }
-                            }
+                            var alignPivot = new BABYLON.TransformNode(cfg.nodeName + "_alignPivot", scene);
+                            alignPivot.parent = spinPivot;
 
                             steerPivot.computeWorldMatrix(true);
                             spinPivot.computeWorldMatrix(true);
-                            wheelNode.setParent(spinPivot);
+                            alignPivot.computeWorldMatrix(true);
+
+                            // Measure wheel's baked axle direction in car space before parenting
+                            var axle = BABYLON.Vector3.TransformNormal(BABYLON.Axis.X, wheelNode.getWorldMatrix());
+                            axle.y = 0;
+
+                            wheelNode.setParent(alignPivot);
+
+                            // Straighten baked front-wheel turn INSIDE spinPivot so X-axis spin never wobbles
+                            if (axle.lengthSquared() > 0.0001) {
+                                axle.normalize();
+                                if (axle.x < 0) axle.scaleInPlace(-1);
+                                var fix = BABYLON.Vector3.GetAngleBetweenVectors(axle, BABYLON.Axis.X, BABYLON.Axis.Y);
+                                alignPivot.rotation.y = fix;
+                                alignPivot.computeWorldMatrix(true);
+                                wheelNode.computeWorldMatrix(true);
+                                var checkAxle = BABYLON.Vector3.TransformNormal(BABYLON.Axis.X, wheelNode.getWorldMatrix());
+                                if (Math.abs(checkAxle.z) > 0.02) {
+                                    alignPivot.rotation.y = -fix;
+                                    alignPivot.computeWorldMatrix(true);
+                                }
+                            }
 
                             // Track child wheel meshes so static body merging keeps wheels independent
                             if (typeof wheelNode.getChildMeshes === "function") {
@@ -1965,14 +1979,9 @@
                                 });
                             }
 
-                            if (cfg.isFront) {
-                                steerPivot.rotation.y = baseSteerFix;
-                            }
-
                             var entry = {
                                 steerPivot: steerPivot,
                                 spinPivot: spinPivot,
-                                baseSteerFix: baseSteerFix,
                                 isFront: cfg.isFront
                             };
                             wheels.push(entry);
@@ -2165,13 +2174,13 @@
                         visualRoll = BABYLON.Scalar.Lerp(visualRoll, terrainRoll + cornerRoll, tiltLerp);
                         carBodyPivot.rotation.set(visualPitch, 0, visualRoll);
 
-                        // Spin all 4 wheels & steer front wheels
+                        // Spin all 4 wheels cleanly & steer front wheels ONLY via steerAngle input
                         spinAngle += (speed / wheelRadius) * dt;
                         for (var i = 0; i < wheels.length; i++) {
                             wheels[i].spinPivot.rotation.x = spinAngle;
                         }
                         for (var j = 0; j < frontWheels.length; j++) {
-                            frontWheels[j].steerPivot.rotation.y = frontWheels[j].baseSteerFix + steerAngle;
+                            frontWheels[j].steerPivot.rotation.y = steerAngle;
                         }
 
                         // Update visible spatial building chunks only when car moves > 6 units
