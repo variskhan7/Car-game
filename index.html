@@ -982,8 +982,9 @@
                     var totalChunkMeshes = 0;
                     var cityBounds = { minX: -60, maxX: 60, minZ: -60, maxZ: 60, maxY: 60 };
 
-                    var heightGrid = null; // Float32Array baked once from all driveable city meshes
-                    var wallGrid = null;   // Spatial hash of ground-floor building wall segments
+                    var heightGrid = null;   // Float32Array baked once from all driveable city meshes
+                    var wallGrid = null;     // Spatial hash of ground-floor building wall segments
+                    var boundaryGrid = null; // 2D distance field from city edge -> invisible boundary on sand
 
                     // Startup-only rays for finding initial road spawn
                     var downRay = new BABYLON.Ray(new BABYLON.Vector3(), new BABYLON.Vector3(0, -1, 0), 200);
@@ -1327,6 +1328,151 @@
                         return res;
                     }
 
+                    // Build invisible perimeter boundary ~10m outside city edges (allows short drive on sand, blocks open desert)
+                    var MAX_SAND_DIST = 10.0;
+                    var boundaryColResult = { x: 0, z: 0, speed: 0 };
+                    function buildCityBoundary() {
+                        if (!heightGrid) return;
+                        var cellSize = heightGrid.cellSize;
+                        var extraPad = Math.ceil((MAX_SAND_DIST + 4.0) / cellSize);
+                        var cols = heightGrid.cols + extraPad * 2;
+                        var rows = heightGrid.rows + extraPad * 2;
+                        var minX = heightGrid.minX - extraPad * cellSize;
+                        var minZ = heightGrid.minZ - extraPad * cellSize;
+                        var maxX = minX + (cols - 1) * cellSize;
+                        var maxZ = minZ + (rows - 1) * cellSize;
+                        var dist = new Float32Array(cols * rows);
+                        var INF = 1e6;
+                        dist.fill(INF);
+
+                        // Mark all city road/slab cells as distance 0
+                        for (var gz = 0; gz < heightGrid.rows; gz++) {
+                            var srcRow = gz * heightGrid.cols;
+                            var dstRow = (gz + extraPad) * cols + extraPad;
+                            for (var gx = 0; gx < heightGrid.cols; gx++) {
+                                if (heightGrid.data[srcRow + gx] >= 0) {
+                                    dist[dstRow + gx] = 0;
+                                }
+                            }
+                        }
+
+                        // Also mark building wall footprints as distance 0
+                        if (wallGrid && wallGrid.segs) {
+                            for (var s = 0; s < wallGrid.segs.length; s++) {
+                                var seg = wallGrid.segs[s];
+                                var steps = Math.max(1, Math.ceil(Math.sqrt(seg.lenSq) / (cellSize * 0.5)));
+                                for (var k = 0; k <= steps; k++) {
+                                    var t = k / steps;
+                                    var wx = seg.x1 + seg.dx * t;
+                                    var wz = seg.z1 + seg.dz * t;
+                                    var cx = Math.round((wx - minX) / cellSize);
+                                    var cz = Math.round((wz - minZ) / cellSize);
+                                    if (cx >= 0 && cx < cols && cz >= 0 && cz < rows) {
+                                        dist[cz * cols + cx] = 0;
+                                    }
+                                }
+                            }
+                        }
+
+                        // Fast 2-pass chamfer distance transform (in meters)
+                        var d1 = cellSize;
+                        var d2 = cellSize * 1.41421356;
+                        for (var r = 0; r < rows; r++) {
+                            var ro = r * cols;
+                            for (var c = 0; c < cols; c++) {
+                                var v = dist[ro + c];
+                                if (v === 0) continue;
+                                if (c > 0) v = Math.min(v, dist[ro + c - 1] + d1);
+                                if (r > 0) {
+                                    var up = ro - cols + c;
+                                    v = Math.min(v, dist[up] + d1);
+                                    if (c > 0) v = Math.min(v, dist[up - 1] + d2);
+                                    if (c < cols - 1) v = Math.min(v, dist[up + 1] + d2);
+                                }
+                                dist[ro + c] = v;
+                            }
+                        }
+                        for (var r2 = rows - 1; r2 >= 0; r2--) {
+                            var ro2 = r2 * cols;
+                            for (var c2 = cols - 1; c2 >= 0; c2--) {
+                                var v2 = dist[ro2 + c2];
+                                if (v2 === 0) continue;
+                                if (c2 < cols - 1) v2 = Math.min(v2, dist[ro2 + c2 + 1] + d1);
+                                if (r2 < rows - 1) {
+                                    var dn = ro2 + cols + c2;
+                                    v2 = Math.min(v2, dist[dn] + d1);
+                                    if (c2 > 0) v2 = Math.min(v2, dist[dn - 1] + d2);
+                                    if (c2 < cols - 1) v2 = Math.min(v2, dist[dn + 1] + d2);
+                                }
+                                dist[ro2 + c2] = v2;
+                            }
+                        }
+
+                        boundaryGrid = {
+                            minX: minX, minZ: minZ, maxX: maxX, maxZ: maxZ,
+                            cellSize: cellSize, cols: cols, rows: rows, dist: dist
+                        };
+                    }
+
+                    function sampleBoundaryDist(x, z) {
+                        if (!boundaryGrid) return 0;
+                        var fx = BABYLON.Scalar.Clamp((x - boundaryGrid.minX) / boundaryGrid.cellSize, 0, boundaryGrid.cols - 1.001);
+                        var fz = BABYLON.Scalar.Clamp((z - boundaryGrid.minZ) / boundaryGrid.cellSize, 0, boundaryGrid.rows - 1.001);
+                        var gx = Math.floor(fx);
+                        var gz = Math.floor(fz);
+                        var tx = fx - gx;
+                        var tz = fz - gz;
+                        var cols = boundaryGrid.cols;
+                        var d = boundaryGrid.dist;
+                        var idx = gz * cols + gx;
+                        var d0 = d[idx] * (1 - tx) + d[idx + 1] * tx;
+                        var d1 = d[idx + cols] * (1 - tx) + d[idx + cols + 1] * tx;
+                        return d0 * (1 - tz) + d1 * tz;
+                    }
+
+                    function resolveCityBoundary(px, pz, sinH, cosH, curSpeed) {
+                        var res = boundaryColResult;
+                        res.x = px;
+                        res.z = pz;
+                        res.speed = curSpeed;
+                        if (!boundaryGrid) return res;
+
+                        // Hard clamp inside outer padded box
+                        res.x = BABYLON.Scalar.Clamp(res.x, boundaryGrid.minX + 1.2, boundaryGrid.maxX - 1.2);
+                        res.z = BABYLON.Scalar.Clamp(res.z, boundaryGrid.minZ + 1.2, boundaryGrid.maxZ - 1.2);
+
+                        var dist = sampleBoundaryDist(res.x, res.z);
+                        if (dist <= MAX_SAND_DIST) return res;
+
+                        // Gradient pointing inward back toward the city
+                        var eps = 0.6;
+                        var gx = sampleBoundaryDist(res.x + eps, res.z) - sampleBoundaryDist(res.x - eps, res.z);
+                        var gz = sampleBoundaryDist(res.x, res.z + eps) - sampleBoundaryDist(res.x, res.z - eps);
+                        var gLen = Math.hypot(gx, gz);
+                        var nx, nz;
+                        if (gLen > 0.001) {
+                            nx = -gx / gLen;
+                            nz = -gz / gLen;
+                        } else {
+                            var cl = Math.hypot(res.x, res.z) || 1;
+                            nx = -res.x / cl;
+                            nz = -res.z / cl;
+                        }
+
+                        var pen = dist - MAX_SAND_DIST;
+                        res.x += nx * pen;
+                        res.z += nz * pen;
+
+                        var vx = sinH * res.speed;
+                        var vz = cosH * res.speed;
+                        var vn = vx * nx + vz * nz;
+                        if (vn < 0) {
+                            var slide = (vx - vn * nx) * sinH + (vz - vn * nz) * cosH;
+                            res.speed = slide * 0.9;
+                        }
+                        return res;
+                    }
+
                     // Dynamic chunk culling: toggle spatial building groups around the car
                     function updateChunks(px, pz, force) {
                         if (!force) {
@@ -1497,7 +1643,6 @@
                     var accelPitch = 0;
                     var cornerRoll = 0;
                     var wheelRadius = 0.36;
-                    var worldLimit = 360;
                     var maxForwardSpeed = 28;
                     var maxTurboSpeed = 44;
                     var maxReverseSpeed = 12;
@@ -1655,6 +1800,7 @@
                             for (var bi = 0; bi < list.length; bi++) allBldgMeshes.push(list[bi]);
                         });
                         buildBuildingWalls(allBldgMeshes);
+                        buildCityBoundary();
 
                         // Merge static road & white-slab meshes by material (collapses ~80 draw calls to ~12!)
                         var mergedRoads = mergeGroupByMaterial(roadAndSlabMeshes, "cityRoadMerged")
@@ -1969,20 +2115,20 @@
                         var nextZ = carRoot.position.z;
                         var curY = carRoot.position.y;
                         for (var s = 0; s < subSteps; s++) {
-                            nextX = BABYLON.Scalar.Clamp(nextX + sinH * stepMove, -worldLimit, worldLimit);
-                            nextZ = BABYLON.Scalar.Clamp(nextZ + cosH * stepMove, -worldLimit, worldLimit);
+                            nextX += sinH * stepMove;
+                            nextZ += cosH * stepMove;
                             var col = resolveWallsAt(nextX, nextZ, sinH, cosH, curY, speed);
                             nextX = col.x;
                             nextZ = col.z;
                             speed = col.speed;
+                            var bnd = resolveCityBoundary(nextX, nextZ, sinH, cosH, speed);
+                            nextX = bnd.x;
+                            nextZ = bnd.z;
+                            speed = bnd.speed;
                             stepMove = (speed * dt) / subSteps;
                         }
-                        carRoot.position.x = BABYLON.Scalar.Clamp(nextX, -worldLimit, worldLimit);
-                        carRoot.position.z = BABYLON.Scalar.Clamp(nextZ, -worldLimit, worldLimit);
-
-                        if (Math.abs(carRoot.position.x) >= worldLimit || Math.abs(carRoot.position.z) >= worldLimit) {
-                            speed *= 0.6;
-                        }
+                        carRoot.position.x = nextX;
+                        carRoot.position.z = nextZ;
 
                         // Instant O(1) 5-point tire + center lookup (ZERO raycasts!)
                         var px = carRoot.position.x;
