@@ -738,22 +738,23 @@
                 // Sun direction shared between the sky shader and directional light
                 var sunDirection = new BABYLON.Vector3(0.42, 0.28, 0.86).normalize();
 
-                // Overhead camera strictly above the car, following the car cleanly
+                // Low third-person chase camera behind the car so the road ahead & skyline are clearly visible
                 var camera = new BABYLON.ArcRotateCamera(
                     "mainCam",
                     BABYLON.Tools.ToRadians(-90),
-                    BABYLON.Tools.ToRadians(18),
-                    34,
-                    new BABYLON.Vector3(0, 1.0, 0),
+                    BABYLON.Tools.ToRadians(79),
+                    7.4,
+                    new BABYLON.Vector3(0, 1.55, 1.4),
                     scene
                 );
                 camera.attachControl(canvas, true);
-                camera.lowerBetaLimit = BABYLON.Tools.ToRadians(4);
-                camera.upperBetaLimit = BABYLON.Tools.ToRadians(35);
-                camera.lowerRadiusLimit = 14;
-                camera.upperRadiusLimit = 75;
+                camera.fov = 0.9;
+                camera.lowerBetaLimit = BABYLON.Tools.ToRadians(35);
+                camera.upperBetaLimit = BABYLON.Tools.ToRadians(85);
+                camera.lowerRadiusLimit = 5.0;
+                camera.upperRadiusLimit = 22;
                 camera.maxZ = 2000;
-                camera.wheelPrecision = 14;
+                camera.wheelPrecision = 24;
                 // Disable ArcRotateCamera's default arrow-key orbiting so Arrow Keys drive the car
                 if (camera.inputs.attached.keyboard) {
                     camera.inputs.remove(camera.inputs.attached.keyboard);
@@ -974,7 +975,7 @@
                     var slabSurfaceSet = {};   // ALL low ground/lot/white slabs
                     var fallbackRoadSet = {};  // curb/apron trim (_2)
                     var chunkItems = [];       // spatial-merged building chunks streamed by distance
-                    var CHUNK_RADIUS = 85;
+                    var CHUNK_RADIUS = 120;
                     var lastChunkX = Infinity;
                     var lastChunkZ = Infinity;
                     var activeMeshCount = 0;
@@ -1501,7 +1502,7 @@
                     var maxTurboSpeed = 44;
                     var maxReverseSpeed = 12;
                     var maxSteerAngle = BABYLON.Tools.ToRadians(28);
-                    var targetOffset = new BABYLON.Vector3(0, 1.35, 0);
+                    var targetOffset = new BABYLON.Vector3(0, 1.55, 0);
                     var desiredTarget = new BABYLON.Vector3();
 
                     function resetCarToRoad() {
@@ -1514,7 +1515,13 @@
                         accelPitch = 0;
                         cornerRoll = 0;
                         camera.alpha = -Math.PI / 2 - heading;
-                        camera.target.set(spawnState.x, spawnState.y + targetOffset.y, spawnState.z);
+                        camera.beta = BABYLON.Tools.ToRadians(79);
+                        camera.radius = 7.4;
+                        camera.target.set(
+                            spawnState.x + Math.sin(heading) * 1.4,
+                            spawnState.y + targetOffset.y,
+                            spawnState.z + Math.cos(heading) * 1.4
+                        );
                     }
 
                     var cityPromise = BABYLON.SceneLoader.ImportMeshAsync(
@@ -2024,18 +2031,23 @@
                         // Update visible spatial building chunks only when car moves > 6 units
                         updateChunks(px, pz, false);
 
-                        // Overhead camera strictly ABOVE the car, smoothly following the car
-                        desiredTarget.set(px, carRoot.position.y + 0.8, pz);
-                        BABYLON.Vector3.LerpToRef(camera.target, desiredTarget, 1 - Math.exp(-12 * dt), camera.target);
+                        // Low behind-car chase camera aiming slightly ahead down the road
+                        desiredTarget.set(
+                            px + sinH * 1.4,
+                            carRoot.position.y + targetOffset.y,
+                            pz + cosH * 1.4
+                        );
+                        BABYLON.Vector3.LerpToRef(camera.target, desiredTarget, 1 - Math.exp(-14 * dt), camera.target);
 
                         var idleSinceDrag = performance.now() - lastUserOrbitTime;
-                        if (!isPointerDown && idleSinceDrag > 900 && speed > 0.8) {
+                        if (!isPointerDown && idleSinceDrag > 900 && speed > 0.6) {
                             var desiredAlpha = -Math.PI / 2 - heading;
                             var alphaDiff = Math.atan2(
                                 Math.sin(desiredAlpha - camera.alpha),
                                 Math.cos(desiredAlpha - camera.alpha)
                             );
-                            camera.alpha += alphaDiff * (1 - Math.exp(-3.5 * dt));
+                            camera.alpha += alphaDiff * (1 - Math.exp(-4.2 * dt));
+                            camera.beta = BABYLON.Scalar.Lerp(camera.beta, BABYLON.Tools.ToRadians(79), 1 - Math.exp(-2.5 * dt));
                         }
 
                         // Throttle HUD DOM updates to ~10 Hz so DOM reflow never stutters render loop
