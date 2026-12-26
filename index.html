@@ -1030,16 +1030,16 @@
                         });
                     })();
 
-                    // Track combined download progress for city2, city3, city4, beach, ocean_wave + carmodel.glb
+                    // Track combined download progress for city2, city3, city4, beach_web, ocean_wave_web + carmodel.glb
                     var progress = { city2: 0, city3: 0, city4: 0, car: 0, beach: 0, ocean: 0 };
                     function updateProgress() {
                         var totalPct = Math.round((
-                            progress.city2 * 0.14 +
-                            progress.city3 * 0.18 +
-                            progress.city4 * 0.24 +
-                            progress.car * 0.10 +
-                            progress.beach * 0.24 +
-                            progress.ocean * 0.10
+                            progress.city2 * 0.20 +
+                            progress.city3 * 0.27 +
+                            progress.city4 * 0.36 +
+                            progress.car * 0.15 +
+                            progress.beach * 0.01 +
+                            progress.ocean * 0.01
                         ) * 100);
                         loadingBar.style.width = Math.min(100, totalPct) + "%";
                         loadingText.textContent =
@@ -2022,8 +2022,8 @@
                     var city3Promise = loadModelWithProgress("city3.glb", "city3");
                     var city4Promise = loadModelWithProgress("city4.glb", "city4");
                     var carPromise   = loadModelWithProgress("carmodel.glb", "car");
-                    var beachPromise = loadModelWithProgress("beach.glb", "beach").catch(function () { progress.beach = 1; updateProgress(); return null; });
-                    var oceanPromise = loadModelWithProgress("ocean_wave.glb", "ocean").catch(function () { progress.ocean = 1; updateProgress(); return null; });
+                    var beachPromise = loadModelWithProgress("beach_web.glb", "beach").catch(function () { progress.beach = 1; updateProgress(); return null; });
+                    var oceanPromise = loadModelWithProgress("ocean_wave_web.glb", "ocean").catch(function () { progress.ocean = 1; updateProgress(); return null; });
 
                     Promise.all([city2Promise, city3Promise, city4Promise, carPromise, beachPromise, oceanPromise]).then(function (results) {
                         var city2Result = results[0];
