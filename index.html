@@ -710,13 +710,13 @@
                 diffuseTex.anisotropicFilteringLevel = 4;
                 bumpTex.anisotropicFilteringLevel = 4;
 
-                // Completely flat sandy ground plane at y = 0 (centered under the 3-city mega map)
+                // Flat sandy ground plane at y = 0 sized to the city + 15m margin (so beach/ocean outside is never buried)
                 var ground = BABYLON.MeshBuilder.CreateGround("sandyGround", {
-                    width: 1000,
-                    height: 1000,
+                    width: 310,
+                    height: 390,
                     subdivisions: 1
                 }, scene);
-                ground.position.set(-30, 0, 0);
+                ground.position.set(-30, 0, -5);
                 ground.receiveShadows = false;
                 ground.isPickable = false;
 
@@ -2124,12 +2124,13 @@
                         // Tile models/beach.glb around all 4 outer sides of the mega city using GPU instances
                         (function setupBeachPerimeter(bounds) {
                             BABYLON.SceneLoader.ImportMeshAsync("", "./models/", "beach.glb", scene).then(function (beachResult) {
+                                var srcRoot = beachResult.meshes[0];
+                                srcRoot.position.set(0, -500, 0); // keep source enabled for instances, but out of view
                                 var srcMeshes = [];
                                 beachResult.meshes.forEach(function (m) {
                                     if (!m.getTotalVertices || m.getTotalVertices() === 0) return;
                                     m.isPickable = false;
                                     m.receiveShadows = false;
-                                    m.setEnabled(false); // keep template hidden; render only tiled GPU instances
                                     if (m.material) {
                                         m.material.environmentIntensity = 0.55;
                                         if (typeof m.material.freeze === "function") m.material.freeze();
@@ -2140,7 +2141,7 @@
 
                                 var scale = 0.65;
                                 var shoreLocalZ = -205 * scale; // shoreline transition in beach.glb local space
-                                var yOffset = -0.18;            // sits cleanly below city road height (+0.06)
+                                var yOffset = 2.8;              // brings beach shore & ocean cleanly into view around city
                                 var tileStep = 220;             // overlapping step so corners & edges have zero gaps
 
                                 function spawnBeachTile(wx, wz, rotY, tag) {
