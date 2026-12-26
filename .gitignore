@@ -1,0 +1,5 @@
+# Unused / oversized (>100 MB GitHub limit) environment models kept locally only
+models/beach.glb
+models/green_forest.glb
+models/forest_mountains.glb
+models/ocean_wave.glb

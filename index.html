@@ -459,13 +459,13 @@
         </button>
     </div>
 
-    <div id="credit">Car: Porsche 911 Turbo (Lionsharp Studios) &bull; City: Imaginary city I (Tom / trbaker) &bull; CC-BY-4.0</div>
+    <div id="credit">Car: Porsche 911 Turbo (Lionsharp Studios) &bull; Cities: Procedural City 2, 3 &amp; 4 (abhayexe)</div>
     <div id="loadingOverlay">
-        <div id="loadingTitle">Loading City &amp; Car...</div>
+        <div id="loadingTitle">Loading Mega City &amp; Car...</div>
         <div id="loadingBarWrap">
             <div id="loadingBar"></div>
         </div>
-        <div id="loadingText">Please wait (~30 MB total)</div>
+        <div id="loadingText">Please wait (~145 MB total)</div>
     </div>
 
     <script>
@@ -703,20 +703,20 @@
 
                 diffuseTex.update();
                 bumpTex.update();
-                diffuseTex.uScale = 85;
-                diffuseTex.vScale = 85;
-                bumpTex.uScale = 85;
-                bumpTex.vScale = 85;
+                diffuseTex.uScale = 110;
+                diffuseTex.vScale = 110;
+                bumpTex.uScale = 110;
+                bumpTex.vScale = 110;
                 diffuseTex.anisotropicFilteringLevel = 4;
                 bumpTex.anisotropicFilteringLevel = 4;
 
-                // Completely flat sandy ground plane at y = 0
+                // Completely flat sandy ground plane at y = 0 (centered under the 3-city mega map)
                 var ground = BABYLON.MeshBuilder.CreateGround("sandyGround", {
-                    width: 800,
-                    height: 800,
+                    width: 1000,
+                    height: 1000,
                     subdivisions: 1
                 }, scene);
-                ground.position.y = 0;
+                ground.position.set(-30, 0, 0);
                 ground.receiveShadows = false;
                 ground.isPickable = false;
 
@@ -737,7 +737,7 @@
             function createSky(scene, sunDir) {
                 var skyDome = BABYLON.MeshBuilder.CreateSphere("skyDome", {
                     segments: 24,
-                    diameter: 1200,
+                    diameter: 1600,
                     sideOrientation: BABYLON.Mesh.BACKSIDE
                 }, scene);
                 skyDome.infiniteDistance = true;
@@ -777,7 +777,7 @@
                 // Soft desert-haze horizon fog so distant edge of sandy ground blends smoothly into sky
                 scene.fogMode = BABYLON.Scene.FOGMODE_EXP2;
                 scene.fogColor = new BABYLON.Color3(0.84, 0.87, 0.90);
-                scene.fogDensity = 0.0018;
+                scene.fogDensity = 0.0014;
 
                 // Sun direction shared between the sky shader and directional light
                 var sunDirection = new BABYLON.Vector3(0.42, 0.28, 0.86).normalize();
@@ -1004,35 +1004,34 @@
                         });
                     })();
 
-                    // Track combined download progress for city.glb (~8.9 MB) + carmodel.glb (~21 MB)
-                    var progress = { city: 0, car: 0 };
+                    // Track combined download progress for city2, city3, city4 + carmodel.glb (~145 MB total)
+                    var progress = { city2: 0, city3: 0, city4: 0, car: 0 };
                     function updateProgress() {
-                        var totalPct = Math.round((progress.city * 0.30 + progress.car * 0.70) * 100);
+                        var totalPct = Math.round((
+                            progress.city2 * 0.20 +
+                            progress.city3 * 0.28 +
+                            progress.city4 * 0.37 +
+                            progress.car * 0.15
+                        ) * 100);
                         loadingBar.style.width = Math.min(100, totalPct) + "%";
                         loadingText.textContent =
-                            "City: " + Math.round(progress.city * 100) + "%  •  Car: " + Math.round(progress.car * 100) + "%";
+                            "City 2: " + Math.round(progress.city2 * 100) + "%  •  " +
+                            "City 3: " + Math.round(progress.city3 * 100) + "%  •  " +
+                            "City 4: " + Math.round(progress.city4 * 100) + "%  •  " +
+                            "Car: " + Math.round(progress.car * 100) + "%";
                     }
 
                     // Scene mesh sets + pre-baked 2D height grid (0.002ms lookup -> ZERO per-frame raycasts!)
-                    var cityAllMeshes = [];
-                    var primaryRoadSet = {};   // textured roads & crosswalks
-                    var slabSurfaceSet = {};   // ALL low ground/lot/white slabs
-                    var fallbackRoadSet = {};  // curb/apron trim (_2)
-                    var chunkItems = [];       // spatial-merged building chunks streamed by distance
-                    var CHUNK_RADIUS = 120;
+                    var chunkItems = [];       // high-poly props/details culled by distance to car
                     var lastChunkX = Infinity;
                     var lastChunkZ = Infinity;
                     var activeMeshCount = 0;
                     var totalChunkMeshes = 0;
-                    var cityBounds = { minX: -60, maxX: 60, minZ: -60, maxZ: 60, maxY: 60 };
+                    var cityBounds = { minX: -160, maxX: 110, minZ: -180, maxZ: 170, maxY: 85 };
 
-                    var heightGrid = null;   // Float32Array baked once from all driveable city meshes
-                    var wallGrid = null;     // Spatial hash of ground-floor building wall segments
-                    var boundaryGrid = null; // 2D distance field from city edge -> invisible boundary on sand
-
-                    // Startup-only rays for finding initial road spawn
-                    var downRay = new BABYLON.Ray(new BABYLON.Vector3(), new BABYLON.Vector3(0, -1, 0), 200);
-                    var fwdRay = new BABYLON.Ray(new BABYLON.Vector3(), new BABYLON.Vector3(0, 0, 1), 60);
+                    var heightGrid = null;   // Float32Array baked once from all 3 cities' driveable meshes
+                    var wallGrid = null;     // Spatial hash of ground-floor building, tree & parked-car walls
+                    var boundaryGrid = null; // 2D distance field from mega-city edge -> invisible sand boundary
 
                     // Merge array of static meshes grouped by material & vertex attribute layout
                     function mergeGroupByMaterial(meshes, label) {
@@ -1071,9 +1070,9 @@
                         return out;
                     }
 
-                    // Bake ALL driveable roads, white slabs & curbs into a 0.4m Float32Array heightmap ONCE at load
+                    // Bake ALL 3 cities' driveable roads, sidewalks, curbs & grass into a 0.6m Float32Array heightmap ONCE at load
                     function buildCityHeightGrid(surfaceMeshes) {
-                        var cellSize = 0.4;
+                        var cellSize = 0.6;
                         var pad = 2.0;
                         var minX = cityBounds.minX - pad;
                         var maxX = cityBounds.maxX + pad;
@@ -1570,7 +1569,7 @@
                         ctx.fill();
                     }
 
-                    function buildCityMinimap(roadMeshes, slabMeshes) {
+                    function buildCityMinimap(roadMeshes, sidewalkMeshes, grassMeshes) {
                         if (!minimapCanvas || !minimapCtx) return;
                         var size = minimapCanvas.width;
                         var minX = boundaryGrid ? boundaryGrid.minX : cityBounds.minX - 12;
@@ -1613,14 +1612,17 @@
                             ctx.putImageData(img, 0, 0);
                         }
 
-                        // City courtyard slabs + streets/roads
-                        drawTriSetOnMap(ctx, slabMeshes, "#64748b", minimapInfo);
+                        // Streets -> Sidewalks -> Grass parks
                         drawTriSetOnMap(ctx, roadMeshes, "#cbd5e1", minimapInfo);
+                        drawTriSetOnMap(ctx, sidewalkMeshes, "#64748b", minimapInfo);
+                        if (grassMeshes && grassMeshes.length > 0) {
+                            drawTriSetOnMap(ctx, grassMeshes, "#3f7d3b", minimapInfo);
+                        }
 
-                        // Building footprints / walls
+                        // Building / obstacle outlines
                         if (wallGrid && wallGrid.segs) {
                             ctx.strokeStyle = "#0f172a";
-                            ctx.lineWidth = 2.0;
+                            ctx.lineWidth = 1.6;
                             ctx.beginPath();
                             for (var i = 0; i < wallGrid.segs.length; i++) {
                                 var s = wallGrid.segs[i];
@@ -1670,7 +1672,7 @@
                         minimapCtx.restore();
                     }
 
-                    // Dynamic chunk culling: toggle spatial building groups around the car
+                    // Dynamic distance culling for heavy street props, parked cars & rooftop details
                     function updateChunks(px, pz, force) {
                         if (!force) {
                             var dx = px - lastChunkX;
@@ -1680,14 +1682,13 @@
                         lastChunkX = px;
                         lastChunkZ = pz;
                         var active = 0;
-                        var rSq = CHUNK_RADIUS * CHUNK_RADIUS;
                         for (var i = 0; i < chunkItems.length; i++) {
                             var item = chunkItems[i];
                             var cx = px < item.minX ? item.minX : (px > item.maxX ? item.maxX : px);
                             var cz = pz < item.minZ ? item.minZ : (pz > item.maxZ ? item.maxZ : pz);
                             var ddx = px - cx;
                             var ddz = pz - cz;
-                            var show = (ddx * ddx + ddz * ddz) <= rSq;
+                            var show = (ddx * ddx + ddz * ddz) <= item.radiusSq;
                             if (item.visible !== show) {
                                 item.visible = show;
                                 item.mesh.setEnabled(show);
@@ -1751,71 +1752,91 @@
                         };
                     }
 
+                    function isWallNearPoint(px, pz, minClear) {
+                        if (!wallGrid) return false;
+                        var gx = Math.floor((px - wallGrid.minX) / wallGrid.cellSize);
+                        var gz = Math.floor((pz - wallGrid.minZ) / wallGrid.cellSize);
+                        var rSq = minClear * minClear;
+                        var gx0 = Math.max(0, gx - 1), gx1 = Math.min(wallGrid.cols - 1, gx + 1);
+                        var gz0 = Math.max(0, gz - 1), gz1 = Math.min(wallGrid.rows - 1, gz + 1);
+                        for (var rz = gz0; rz <= gz1; rz++) {
+                            var ro = rz * wallGrid.cols;
+                            for (var rx = gx0; rx <= gx1; rx++) {
+                                var list = wallGrid.cells[ro + rx];
+                                if (!list) continue;
+                                for (var k = 0; k < list.length; k++) {
+                                    var seg = wallGrid.segs[list[k]];
+                                    if (seg.minY > 2.2 || seg.maxY < 0.25) continue;
+                                    var t = ((px - seg.x1) * seg.dx + (pz - seg.z1) * seg.dz) / seg.lenSq;
+                                    if (t < 0) t = 0; else if (t > 1) t = 1;
+                                    var dx = px - (seg.x1 + t * seg.dx);
+                                    var dz = pz - (seg.z1 + t * seg.dz);
+                                    if (dx * dx + dz * dz < rSq) return true;
+                                }
+                            }
+                        }
+                        return false;
+                    }
+
+                    function isClearAsphaltSpot(x, z) {
+                        var h = samplePointHeight(x, z);
+                        if (h < 0.04 || h > 0.085) return false;
+                        var offsets = [[2.8, 0], [-2.8, 0], [0, 2.8], [0, -2.8], [2.2, 2.2], [-2.2, 2.2], [2.2, -2.2], [-2.2, -2.2]];
+                        for (var k = 0; k < offsets.length; k++) {
+                            var hk = samplePointHeight(x + offsets[k][0], z + offsets[k][1]);
+                            if (hk < 0.04 || hk > 0.085) return false;
+                        }
+                        return !isWallNearPoint(x, z, 3.2);
+                    }
+
+                    // Instant heightGrid + wallGrid road spawn finder (starts on Grand Central Avenue if clear)
                     function findRoadSpawn() {
                         var bestScore = -1;
-                        var best = { x: 0, y: 0, z: 0, heading: 0 };
-                        var step = 6;
-                        var scanTop = cityBounds.maxY + 25;
-                        var dirs = [];
-                        for (var a = 0; a < 8; a++) {
-                            var ang = (a / 8) * Math.PI * 2;
-                            dirs.push({ ang: ang, dx: Math.sin(ang), dz: Math.cos(ang) });
-                        }
+                        var best = { x: 0, y: 0.06, z: 0, heading: Math.PI / 2 };
+                        var dirs = [
+                            { ang: Math.PI / 2, dx: 1, dz: 0 },
+                            { ang: -Math.PI / 2, dx: -1, dz: 0 },
+                            { ang: 0, dx: 0, dz: 1 },
+                            { ang: Math.PI, dx: 0, dz: -1 }
+                        ];
 
-                        var allCityPredicate = function (m) {
-                            return m === ground || cityAllMeshes.indexOf(m) !== -1;
-                        };
-                        var tallBuildingPredicate = function (m) {
-                            return !primaryRoadSet[m.uniqueId] && !slabSurfaceSet[m.uniqueId] && !fallbackRoadSet[m.uniqueId] && m !== ground && m.isEnabled();
-                        };
-
-                        for (var x = cityBounds.minX + 10; x <= cityBounds.maxX - 10; x += step) {
-                            for (var z = cityBounds.minZ + 10; z <= cityBounds.maxZ - 10; z += step) {
-                                downRay.origin.set(x, scanTop, z);
-                                downRay.length = scanTop + 10;
-                                var hit = scene.pickWithRay(downRay, allCityPredicate, false);
-                                if (!hit || !hit.hit || !hit.pickedMesh || !primaryRoadSet[hit.pickedMesh.uniqueId]) {
-                                    continue;
+                        function evalCandidate(x, z, bonus) {
+                            if (!isClearAsphaltSpot(x, z)) return;
+                            var hy = samplePointHeight(x, z);
+                            for (var d = 0; d < dirs.length; d++) {
+                                var clearDist = 0;
+                                for (var dist = 3; dist <= 84; dist += 3) {
+                                    var tx = x + dirs[d].dx * dist;
+                                    var tz = z + dirs[d].dz * dist;
+                                    var th = samplePointHeight(tx, tz);
+                                    if (th < 0.04 || th > 0.085 || isWallNearPoint(tx, tz, 2.0)) break;
+                                    clearDist = dist;
                                 }
-
-                                var nm = hit.pickedMesh.name || "";
-                                var isMainRoad = nm.indexOf("CityEngineMaterial_1_") !== -1 || nm.indexOf("CityEngineMaterial_3_") !== -1;
-                                if (!isMainRoad) continue;
-
-                                var hy = hit.pickedPoint.y;
-
-                                // Verify flat clearance around the car (no curb/wall spike within +-2.6 m)
-                                var flat = true;
-                                var offsets = [[2.6, 0], [-2.6, 0], [0, 2.6], [0, -2.6]];
-                                for (var k = 0; k < offsets.length; k++) {
-                                    downRay.origin.set(x + offsets[k][0], scanTop, z + offsets[k][1]);
-                                    downRay.length = scanTop + 10;
-                                    var h2 = scene.pickWithRay(downRay, allCityPredicate, false);
-                                    if (!h2 || !h2.hit || Math.abs(h2.pickedPoint.y - hy) > 0.45) {
-                                        flat = false;
-                                        break;
-                                    }
-                                }
-                                if (!flat) continue;
-
-                                for (var d = 0; d < dirs.length; d++) {
-                                    fwdRay.origin.set(x, hy + 1.8, z);
-                                    fwdRay.direction.set(dirs[d].dx, 0, dirs[d].dz);
-                                    fwdRay.length = 60;
-                                    var wallHit = scene.pickWithRay(fwdRay, tallBuildingPredicate, false);
-                                    var distFwd = (wallHit && wallHit.hit) ? wallHit.distance : 60;
-
-                                    var score = distFwd + (nm.indexOf("CityEngineMaterial_3_") !== -1 ? 4 : 0);
-                                    if (score > bestScore) {
-                                        bestScore = score;
-                                        best = { x: x, y: hy, z: z, heading: dirs[d].ang };
-                                    }
+                                var score = clearDist + bonus;
+                                if (score > bestScore) {
+                                    bestScore = score;
+                                    best = { x: x, y: hy, z: z, heading: dirs[d].ang };
                                 }
                             }
                         }
 
-                        if (bestScore < 0) {
-                            best = { x: 0, y: 0, z: cityBounds.minZ - 12, heading: 0 };
+                        // Priority 1: Grand Central East-West Avenue (Z ~ 0) & North-South Avenue (X ~ 0)
+                        for (var x = -110; x <= 70; x += 6) {
+                            evalCandidate(x, 0, 20);
+                            evalCandidate(x, 4, 16);
+                            evalCandidate(x, -4, 16);
+                        }
+                        for (var z = -120; z <= 120; z += 6) {
+                            evalCandidate(0, z, 14);
+                        }
+
+                        // Priority 2: Fallback grid scan across whole mega city
+                        if (bestScore < 30) {
+                            for (var gx = cityBounds.minX + 8; gx <= cityBounds.maxX - 8; gx += 8) {
+                                for (var gz = cityBounds.minZ + 8; gz <= cityBounds.maxZ - 8; gz += 8) {
+                                    evalCandidate(gx, gz, 0);
+                                }
+                            }
                         }
                         return best;
                     }
@@ -1828,7 +1849,7 @@
                     var wheels = [];
                     var frontWheels = [];
                     var carLoaded = false;
-                    var spawnState = { x: 0, y: 0, z: 0, heading: 0 };
+                    var spawnState = { x: 0, y: 0.06, z: 0, heading: Math.PI / 2 };
 
                     // Driving physics state
                     var speed = 0;
@@ -1866,182 +1887,219 @@
                         );
                     }
 
-                    var cityPromise = BABYLON.SceneLoader.ImportMeshAsync(
-                        "",
-                        "./models/",
-                        "city.glb",
-                        scene,
-                        function (evt) {
-                            if (evt.lengthComputable && evt.total > 0) {
-                                progress.city = Math.min(1, evt.loaded / evt.total);
-                                updateProgress();
+                    function loadModelWithProgress(file, key) {
+                        return BABYLON.SceneLoader.ImportMeshAsync(
+                            "",
+                            "./models/",
+                            file,
+                            scene,
+                            function (evt) {
+                                if (evt.lengthComputable && evt.total > 0) {
+                                    progress[key] = Math.min(1, evt.loaded / evt.total);
+                                    updateProgress();
+                                }
                             }
-                        }
-                    );
+                        );
+                    }
 
-                    var carPromise = BABYLON.SceneLoader.ImportMeshAsync(
-                        "",
-                        "./models/",
-                        "carmodel.glb",
-                        scene,
-                        function (evt) {
-                            if (evt.lengthComputable && evt.total > 0) {
-                                progress.car = Math.min(1, evt.loaded / evt.total);
-                                updateProgress();
-                            }
-                        }
-                    );
+                    var city2Promise = loadModelWithProgress("city2.glb", "city2");
+                    var city3Promise = loadModelWithProgress("city3.glb", "city3");
+                    var city4Promise = loadModelWithProgress("city4.glb", "city4");
+                    var carPromise   = loadModelWithProgress("carmodel.glb", "car");
 
-                    Promise.all([cityPromise, carPromise]).then(function (results) {
-                        var cityResult = results[0];
-                        var carResult = results[1];
+                    Promise.all([city2Promise, city3Promise, city4Promise, carPromise]).then(function (results) {
+                        var city2Result = results[0];
+                        var city3Result = results[1];
+                        var city4Result = results[2];
+                        var carResult   = results[3];
 
-                        // --- Setup City on top of flat sandy ground (y = 0) ---
-                        var cityRoot = new BABYLON.TransformNode("cityRoot", scene);
-                        var cityMeshRoot = cityResult.meshes[0];
-                        cityMeshRoot.parent = cityRoot;
-
-                        // Scale city so 2-lane streets comfortably fit our Porsche 911 Turbo
-                        var cityScale = 1.8;
-                        cityRoot.scaling.setAll(cityScale);
-                        cityRoot.computeWorldMatrix(true);
-                        cityMeshRoot.computeWorldMatrix(true);
-                        cityResult.meshes.forEach(function (m) { m.computeWorldMatrix(true); });
-
-                        // Measure full city bounds after scaling
+                        // --- Assemble 3-District Mega City seamlessly on flat sandy earth (road plane at Y = +0.06) ---
+                        var STREET_Y = 0.06;
                         var cMinX = Infinity, cMaxX = -Infinity;
                         var cMinY = Infinity, cMaxY = -Infinity;
                         var cMinZ = Infinity, cMaxZ = -Infinity;
-                        cityResult.meshes.forEach(function (m) {
-                            if (!m.getTotalVertices || m.getTotalVertices() === 0) return;
-                            var bb = m.getBoundingInfo().boundingBox;
-                            cMinX = Math.min(cMinX, bb.minimumWorld.x);
-                            cMaxX = Math.max(cMaxX, bb.maximumWorld.x);
-                            cMinY = Math.min(cMinY, bb.minimumWorld.y);
-                            cMaxY = Math.max(cMaxY, bb.maximumWorld.y);
-                            cMinZ = Math.min(cMinZ, bb.minimumWorld.z);
-                            cMaxZ = Math.max(cMaxZ, bb.maximumWorld.z);
-                        });
 
-                        // Center city horizontally around (0, 0) and rest bottom flush on sandy ground y = 0
-                        var cityCenterX = (cMinX + cMaxX) * 0.5;
-                        var cityCenterZ = (cMinZ + cMaxZ) * 0.5;
-                        cityRoot.position.set(-cityCenterX, -cMinY, -cityCenterZ);
-                        cityRoot.computeWorldMatrix(true);
-                        cityMeshRoot.computeWorldMatrix(true);
+                        var roadMeshes = [];
+                        var sidewalkMeshes = [];
+                        var grassMeshes = [];
+                        var driveableMeshes = [];
+                        var obstacleMeshes = [];
 
-                        cityBounds = {
-                            minX: cMinX - cityCenterX,
-                            maxX: cMaxX - cityCenterX,
-                            minZ: cMinZ - cityCenterZ,
-                            maxZ: cMaxZ - cityCenterZ,
-                            maxY: cMaxY - cMinY
+                        var driveableMatSet = {
+                            "CityGen_Streets": true,
+                            "CityGenside_walks": true,
+                            "CityGen_Curb": true,
+                            "CityGen_Grass": true
+                        };
+                        var obstacleMatSet = {
+                            "CityGen_LR_Facades": true,
+                            "Us_Builds_facadesWalls.001": true,
+                            "CityGenBrick_Wall.001": true,
+                            "US_Doors_1": true,
+                            "CityGenconcrete.001": true,
+                            "Material": true,
+                            "CityGenBark.001": true,
+                            "CityGenBark.002": true,
+                            "CityGenBark.003": true,
+                            "CarTex_1": true
+                        };
+                        var nearPropMatSet = {
+                            "CityGenmetal_trash_can_rust": true,
+                            "CityGenWetFloorSign_01.001": true,
+                            "material_0": true
+                        };
+                        var tileDetailMatSet = {
+                            "CarTex_1": true,
+                            "WheelTex": true,
+                            "Street_Assets": true,
+                            "firescape": true,
+                            "CityGenAC": true,
+                            "CityGenVent": true,
+                            "CityGentextured_metal": true,
+                            "CityGenblack_.001": true,
+                            "CityGenbasic_rough_metal_dark": true,
+                            "CityGenbasic_rough_metal_dark_.001": true,
+                            "CityGenbasic_metal.001": true
                         };
 
-                        // Classify city meshes before merging & heightmap baking
-                        var primaryRoadRegex = /^CityEngineMaterial(_(1|3|4|5|6|7|8|9|10|11|13|14))?_m_/;
-                        var fallbackRoadRegex = /^CityEngineMaterial_2_m_/;
-                        var roadAndSlabMeshes = [];
-                        var slabMeshes = [];
-                        var fallbackMeshes = [];
-                        var bldgBuckets = {};
-                        var CHUNK_GRID = 3;
-                        var spanX = Math.max(1, cityBounds.maxX - cityBounds.minX);
-                        var spanZ = Math.max(1, cityBounds.maxZ - cityBounds.minZ);
+                        function placeCityTile(tileResult, name, rotY, alignFn) {
+                            var tileRoot = new BABYLON.TransformNode(name + "_root", scene);
+                            var meshRoot = tileResult.meshes[0];
+                            meshRoot.parent = tileRoot;
+                            tileRoot.rotation.y = rotY;
+                            tileRoot.computeWorldMatrix(true);
+                            meshRoot.computeWorldMatrix(true);
 
-                        cityResult.meshes.forEach(function (m) {
-                            m.computeWorldMatrix(true);
-                            if (!m.getTotalVertices || m.getTotalVertices() === 0) return;
-                            m.refreshBoundingInfo(true);
+                            var streetMesh = null;
+                            tileResult.meshes.forEach(function (m) {
+                                m.computeWorldMatrix(true);
+                                if (!m.getTotalVertices || m.getTotalVertices() === 0) return;
+                                m.refreshBoundingInfo(true);
+                                if (m.material && m.material.name === "CityGen_Streets") {
+                                    streetMesh = m;
+                                }
+                            });
 
-                            cityAllMeshes.push(m);
-                            m.receiveShadows = false;
-                            m.isPickable = true; // needed once for findRoadSpawn()
+                            var refBB = (streetMesh || meshRoot).getBoundingInfo().boundingBox;
+                            var offset = alignFn(refBB);
+                            tileRoot.position.set(offset.x, STREET_Y - refBB.minimumWorld.y, offset.z);
+                            tileRoot.computeWorldMatrix(true);
+                            meshRoot.computeWorldMatrix(true);
 
-                            var nm = m.name || "";
-                            var bb = m.getBoundingInfo().boundingBox;
-                            var isPrim = primaryRoadRegex.test(nm);
-                            var isFb = fallbackRoadRegex.test(nm);
-                            var isLowSlab = !isPrim && !isFb && bb.maximumWorld.y <= 5.2 && bb.minimumWorld.y < 3.4;
+                            var tMinX = Infinity, tMaxX = -Infinity, tMinZ = Infinity, tMaxZ = -Infinity;
+                            tileResult.meshes.forEach(function (m) {
+                                m.computeWorldMatrix(true);
+                                if (!m.getTotalVertices || m.getTotalVertices() === 0) return;
+                                m.refreshBoundingInfo(true);
 
-                            if (isPrim) {
-                                primaryRoadSet[m.uniqueId] = true;
-                                roadAndSlabMeshes.push(m);
-                            } else if (isFb) {
-                                fallbackRoadSet[m.uniqueId] = true;
-                                fallbackMeshes.push(m);
-                            } else if (isLowSlab) {
-                                slabSurfaceSet[m.uniqueId] = true;
-                                slabMeshes.push(m);
-                            } else {
-                                var cx = (bb.minimumWorld.x + bb.maximumWorld.x) * 0.5;
-                                var cz = (bb.minimumWorld.z + bb.maximumWorld.z) * 0.5;
-                                var gx = Math.min(CHUNK_GRID - 1, Math.max(0, Math.floor(((cx - cityBounds.minX) / spanX) * CHUNK_GRID)));
-                                var gz = Math.min(CHUNK_GRID - 1, Math.max(0, Math.floor(((cz - cityBounds.minZ) / spanZ) * CHUNK_GRID)));
-                                var bk = gx + "_" + gz;
-                                if (!bldgBuckets[bk]) bldgBuckets[bk] = [];
-                                bldgBuckets[bk].push(m);
-                            }
-                        });
+                                var bb = m.getBoundingInfo().boundingBox;
+                                cMinX = Math.min(cMinX, bb.minimumWorld.x);
+                                cMaxX = Math.max(cMaxX, bb.maximumWorld.x);
+                                cMinY = Math.min(cMinY, bb.minimumWorld.y);
+                                cMaxY = Math.max(cMaxY, bb.maximumWorld.y);
+                                cMinZ = Math.min(cMinZ, bb.minimumWorld.z);
+                                cMaxZ = Math.max(cMaxZ, bb.maximumWorld.z);
 
-                        // Find best spawn road & bake 0.4m height grid BEFORE merging/disabling picking
-                        loadingText.textContent = "Optimizing city & road map...";
-                        spawnState = findRoadSpawn();
+                                tMinX = Math.min(tMinX, bb.minimumWorld.x);
+                                tMaxX = Math.max(tMaxX, bb.maximumWorld.x);
+                                tMinZ = Math.min(tMinZ, bb.minimumWorld.z);
+                                tMaxZ = Math.max(tMaxZ, bb.maximumWorld.z);
 
-                        var allDriveable = roadAndSlabMeshes.concat(slabMeshes, fallbackMeshes);
-                        buildCityHeightGrid(allDriveable);
+                                var mat = m.material;
+                                var matName = mat && mat.name ? mat.name : "";
 
-                        var allBldgMeshes = [];
-                        Object.keys(bldgBuckets).forEach(function (bk) {
-                            var list = bldgBuckets[bk];
-                            for (var bi = 0; bi < list.length; bi++) allBldgMeshes.push(list[bi]);
-                        });
-                        buildBuildingWalls(allBldgMeshes);
-                        buildCityBoundary();
-                        buildCityMinimap(roadAndSlabMeshes, slabMeshes);
+                                // Prevent expensive double-render pass from glass transmission & fix decal z-fighting
+                                if (mat) {
+                                    if (mat.subSurface && mat.subSurface.isRefractionEnabled) {
+                                        mat.subSurface.isRefractionEnabled = false;
+                                        mat.alpha = 0.35;
+                                    }
+                                    if (matName === "CityGen_lanes_white" || matName === "CityGen_lanes_secondary_color") {
+                                        mat.zOffset = -1;
+                                    } else if (matName === "Street_Assets.001" || matName.indexOf("CityGenTCom_DecalsStain") === 0) {
+                                        mat.zOffset = -2;
+                                    }
+                                }
 
-                        // Merge static road & white-slab meshes by material (collapses ~80 draw calls to ~12!)
-                        var mergedRoads = mergeGroupByMaterial(roadAndSlabMeshes, "cityRoadMerged")
-                            .concat(mergeGroupByMaterial(slabMeshes, "citySlabMerged"))
-                            .concat(fallbackMeshes);
-
-                        mergedRoads.forEach(function (m) {
-                            m.isPickable = false;
-                            m.receiveShadows = false;
-                            m.computeWorldMatrix(true);
-                            m.refreshBoundingInfo(true);
-                            m.freezeWorldMatrix();
-                            m.doNotSyncBoundingInfo = true;
-                            if (m.material && typeof m.material.freeze === "function") {
-                                m.material.freeze();
-                            }
-                        });
-
-                        // Merge buildings inside each 3x3 spatial chunk by material for minimal draw calls
-                        Object.keys(bldgBuckets).forEach(function (bk) {
-                            var mergedList = mergeGroupByMaterial(bldgBuckets[bk], "cityChunk_" + bk);
-                            mergedList.forEach(function (m) {
                                 m.isPickable = false;
                                 m.receiveShadows = false;
-                                m.computeWorldMatrix(true);
-                                m.refreshBoundingInfo(true);
                                 m.freezeWorldMatrix();
                                 m.doNotSyncBoundingInfo = true;
-                                if (m.material && typeof m.material.freeze === "function") {
-                                    m.material.freeze();
+
+                                if (matName === "CityGen_Streets") {
+                                    roadMeshes.push(m);
+                                    driveableMeshes.push(m);
+                                } else if (matName === "CityGenside_walks") {
+                                    sidewalkMeshes.push(m);
+                                    driveableMeshes.push(m);
+                                } else if (matName === "CityGen_Grass") {
+                                    grassMeshes.push(m);
+                                    driveableMeshes.push(m);
+                                } else if (driveableMatSet[matName] || (matName === "CityGenbasic_dark_green" && bb.maximumWorld.y < 1.0)) {
+                                    driveableMeshes.push(m);
                                 }
-                                var bb = m.getBoundingInfo().boundingBox;
-                                chunkItems.push({
-                                    mesh: m,
-                                    minX: bb.minimumWorld.x,
-                                    maxX: bb.maximumWorld.x,
-                                    minZ: bb.minimumWorld.z,
-                                    maxZ: bb.maximumWorld.z,
-                                    visible: true
-                                });
+
+                                if (obstacleMatSet[matName]) {
+                                    obstacleMeshes.push(m);
+                                }
+
+                                if (nearPropMatSet[matName]) {
+                                    chunkItems.push({
+                                        mesh: m,
+                                        minX: bb.minimumWorld.x,
+                                        maxX: bb.maximumWorld.x,
+                                        minZ: bb.minimumWorld.z,
+                                        maxZ: bb.maximumWorld.z,
+                                        radiusSq: 90 * 90,
+                                        visible: true
+                                    });
+                                } else if (tileDetailMatSet[matName]) {
+                                    chunkItems.push({
+                                        mesh: m,
+                                        minX: bb.minimumWorld.x,
+                                        maxX: bb.maximumWorld.x,
+                                        minZ: bb.minimumWorld.z,
+                                        maxZ: bb.maximumWorld.z,
+                                        radiusSq: 145 * 145,
+                                        visible: true
+                                    });
+                                }
                             });
+
+                            return { minX: tMinX, maxX: tMaxX, minZ: tMinZ, maxZ: tMaxZ };
+                        }
+
+                        // North-West: city3 (East edge at X=0, South edge at Z=0)
+                        var b3 = placeCityTile(city3Result, "city3", 0, function (bb) {
+                            return { x: -bb.maximumWorld.x, z: -bb.minimumWorld.z };
                         });
+                        // North-East: city2 (West edge at X=0 touching city3, South edge at Z=0)
+                        var b2 = placeCityTile(city2Result, "city2", 0, function (bb) {
+                            return { x: -bb.minimumWorld.x, z: -bb.minimumWorld.z };
+                        });
+                        // South Downtown: city4 rotated 90 deg (North edge at Z=0 touching city3 & city2)
+                        var northCenterX = (b3.minX + b2.maxX) * 0.5;
+                        placeCityTile(city4Result, "city4", Math.PI / 2, function (bb) {
+                            var cx = (bb.minimumWorld.x + bb.maximumWorld.x) * 0.5;
+                            return { x: northCenterX - cx, z: -bb.maximumWorld.z };
+                        });
+
+                        cityBounds = {
+                            minX: cMinX,
+                            maxX: cMaxX,
+                            minZ: cMinZ,
+                            maxZ: cMaxZ,
+                            maxY: cMaxY
+                        };
                         totalChunkMeshes = chunkItems.length;
+
+                        // Bake heightmap, wall collision grid, invisible sand boundary, road spawn & minimap
+                        loadingText.textContent = "Building mega-city map & roads...";
+                        buildCityHeightGrid(driveableMeshes);
+                        buildBuildingWalls(obstacleMeshes);
+                        buildCityBoundary();
+                        buildCityMinimap(roadMeshes, sidewalkMeshes, grassMeshes);
+                        spawnState = findRoadSpawn();
 
                         // --- Setup Porsche 911 Turbo (kill expensive transmission RTT & coat overdraw, merge static body) ---
                         var rootMesh = carResult.meshes[0];
@@ -2123,9 +2181,14 @@
                         ];
                         var wheelMeshIds = {};
 
+                        var carNodeByName = {};
+                        (carResult.transformNodes || []).forEach(function (tn) { carNodeByName[tn.name] = tn; });
+                        var carMeshByName = {};
+                        carResult.meshes.forEach(function (m) { carMeshByName[m.name] = m; });
+
                         wheelConfigs.forEach(function (cfg) {
-                            var wheelNode = scene.getTransformNodeByName(cfg.nodeName) || scene.getMeshByName(cfg.nodeName);
-                            var tireMesh = scene.getMeshByName(cfg.tireName);
+                            var wheelNode = carNodeByName[cfg.nodeName] || carMeshByName[cfg.nodeName];
+                            var tireMesh = carMeshByName[cfg.tireName];
                             if (!wheelNode || !tireMesh) return;
 
                             wheelNode.computeWorldMatrix(true);
@@ -2256,7 +2319,7 @@
                     }).catch(function (err) {
                         console.error("Failed to load models:", err);
                         loadingTitle.textContent = "Model Load Error";
-                        loadingText.textContent = "city.glb ya carmodel.glb load nahi ho paya. Console check karein.";
+                        loadingText.textContent = "city2/3/4.glb ya carmodel.glb load nahi ho paya. Console check karein.";
                     });
 
                     // Main driving & O(1) height-grid loop
