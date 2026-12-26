@@ -2121,6 +2121,59 @@
                         buildCityMinimap(roadMeshes, sidewalkMeshes, grassMeshes);
                         spawnState = findRoadSpawn();
 
+                        // Tile models/beach.glb around all 4 outer sides of the mega city using GPU instances
+                        (function setupBeachPerimeter(bounds) {
+                            BABYLON.SceneLoader.ImportMeshAsync("", "./models/", "beach.glb", scene).then(function (beachResult) {
+                                var srcMeshes = [];
+                                beachResult.meshes.forEach(function (m) {
+                                    if (!m.getTotalVertices || m.getTotalVertices() === 0) return;
+                                    m.isPickable = false;
+                                    m.receiveShadows = false;
+                                    m.setEnabled(false); // keep template hidden; render only tiled GPU instances
+                                    if (m.material) {
+                                        m.material.environmentIntensity = 0.55;
+                                        if (typeof m.material.freeze === "function") m.material.freeze();
+                                    }
+                                    srcMeshes.push(m);
+                                });
+                                if (srcMeshes.length === 0) return;
+
+                                var scale = 0.65;
+                                var shoreLocalZ = -205 * scale; // shoreline transition in beach.glb local space
+                                var yOffset = -0.18;            // sits cleanly below city road height (+0.06)
+                                var tileStep = 220;             // overlapping step so corners & edges have zero gaps
+
+                                function spawnBeachTile(wx, wz, rotY, tag) {
+                                    var root = new BABYLON.TransformNode("beachTile_" + tag, scene);
+                                    root.position.set(wx, yOffset, wz);
+                                    root.rotation.y = rotY;
+                                    root.scaling.setAll(scale);
+                                    for (var i = 0; i < srcMeshes.length; i++) {
+                                        var inst = srcMeshes[i].createInstance("beachInst_" + tag + "_" + i);
+                                        inst.parent = root;
+                                        inst.isPickable = false;
+                                        inst.doNotSyncBoundingInfo = true;
+                                        inst.freezeWorldMatrix();
+                                    }
+                                    root.freezeWorldMatrix();
+                                }
+
+                                var pad = 120;
+                                // North (+Z) & South (-Z) shorelines
+                                for (var x = bounds.minX - pad; x <= bounds.maxX + pad; x += tileStep) {
+                                    spawnBeachTile(x, bounds.maxZ - shoreLocalZ, 0, "N_" + Math.round(x));
+                                    spawnBeachTile(x, bounds.minZ + shoreLocalZ, Math.PI, "S_" + Math.round(x));
+                                }
+                                // East (+X) & West (-X) shorelines
+                                for (var z = bounds.minZ - pad; z <= bounds.maxZ + pad; z += tileStep) {
+                                    spawnBeachTile(bounds.maxX - shoreLocalZ, z, Math.PI / 2, "E_" + Math.round(z));
+                                    spawnBeachTile(bounds.minX + shoreLocalZ, z, -Math.PI / 2, "W_" + Math.round(z));
+                                }
+                            }).catch(function () {
+                                // Optional local asset; if absent, sandy ground continues seamlessly
+                            });
+                        })(cityBounds);
+
                         // --- Setup Porsche 911 Turbo (kill expensive transmission RTT & coat overdraw, merge static body) ---
                         var rootMesh = carResult.meshes[0];
                         rootMesh.parent = carBodyPivot;
