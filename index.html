@@ -710,13 +710,13 @@
                 diffuseTex.anisotropicFilteringLevel = 4;
                 bumpTex.anisotropicFilteringLevel = 4;
 
-                // Flat sandy ground plane at y = 0 sized to the city + 15m margin (so beach/ocean outside is never buried)
+                // Deep sub-city fill at y = -0.85 strictly inside city core so it never clips beach sand, ponds, or ocean
                 var ground = BABYLON.MeshBuilder.CreateGround("sandyGround", {
-                    width: 310,
-                    height: 390,
+                    width: 210,
+                    height: 290,
                     subdivisions: 1
                 }, scene);
-                ground.position.set(-30, 0, -5);
+                ground.position.set(-31, -0.85, -5);
                 ground.receiveShadows = false;
                 ground.isPickable = false;
 
@@ -730,6 +730,24 @@
                 ground.material = groundMat;
                 ground.freezeWorldMatrix();
                 ground.doNotSyncBoundingInfo = true;
+
+                // Deep coastal ocean seabed plane underneath waves so no black void can ever bleed through
+                var oceanFloor = BABYLON.MeshBuilder.CreateGround("oceanSeabedFloor", {
+                    width: 1600,
+                    height: 1600,
+                    subdivisions: 1
+                }, scene);
+                oceanFloor.position.set(-31, -2.5, -5);
+                oceanFloor.isPickable = false;
+                oceanFloor.receiveShadows = false;
+                var floorMat = new BABYLON.StandardMaterial("oceanSeabedMat", scene);
+                floorMat.diffuseColor = new BABYLON.Color3(0.06, 0.36, 0.44);
+                floorMat.emissiveColor = new BABYLON.Color3(0.02, 0.14, 0.18);
+                floorMat.specularColor = new BABYLON.Color3(0.02, 0.06, 0.08);
+                floorMat.freeze();
+                oceanFloor.material = floorMat;
+                oceanFloor.freezeWorldMatrix();
+                oceanFloor.doNotSyncBoundingInfo = true;
 
                 return ground;
             }
@@ -1012,20 +1030,21 @@
                         });
                     })();
 
-                    // Track combined download progress for city2, city3, city4 + carmodel.glb (~145 MB total)
-                    var progress = { city2: 0, city3: 0, city4: 0, car: 0 };
+                    // Track combined download progress for city2, city3, city4, beach, ocean_wave + carmodel.glb
+                    var progress = { city2: 0, city3: 0, city4: 0, car: 0, beach: 0, ocean: 0 };
                     function updateProgress() {
                         var totalPct = Math.round((
-                            progress.city2 * 0.20 +
-                            progress.city3 * 0.28 +
-                            progress.city4 * 0.37 +
-                            progress.car * 0.15
+                            progress.city2 * 0.14 +
+                            progress.city3 * 0.18 +
+                            progress.city4 * 0.24 +
+                            progress.car * 0.10 +
+                            progress.beach * 0.24 +
+                            progress.ocean * 0.10
                         ) * 100);
                         loadingBar.style.width = Math.min(100, totalPct) + "%";
                         loadingText.textContent =
-                            "City 2: " + Math.round(progress.city2 * 100) + "%  •  " +
-                            "City 3: " + Math.round(progress.city3 * 100) + "%  •  " +
-                            "City 4: " + Math.round(progress.city4 * 100) + "%  •  " +
+                            "Cities: " + Math.round(((progress.city2 + progress.city3 + progress.city4) / 3) * 100) + "%  •  " +
+                            "Beach & Ocean: " + Math.round(((progress.beach + progress.ocean) / 2) * 100) + "%  •  " +
                             "Car: " + Math.round(progress.car * 100) + "%";
                     }
 
@@ -1079,9 +1098,10 @@
                     }
 
                     // Bake ALL 3 cities' driveable roads, sidewalks, curbs & grass into a 0.6m Float32Array heightmap ONCE at load
+                    var INVALID_HEIGHT = -10.0;
                     function buildCityHeightGrid(surfaceMeshes) {
                         var cellSize = 0.6;
-                        var pad = 2.0;
+                        var pad = 42.0; // cover city + outer beach sand & 4 coastal pond bays
                         var minX = cityBounds.minX - pad;
                         var maxX = cityBounds.maxX + pad;
                         var minZ = cityBounds.minZ - pad;
@@ -1089,7 +1109,7 @@
                         var cols = Math.ceil((maxX - minX) / cellSize) + 1;
                         var rows = Math.ceil((maxZ - minZ) / cellSize) + 1;
                         var data = new Float32Array(cols * rows);
-                        data.fill(-1);
+                        data.fill(INVALID_HEIGHT);
 
                         var vA = new BABYLON.Vector3();
                         var vB = new BABYLON.Vector3();
@@ -1169,17 +1189,104 @@
                         for (var r = 1; r < rows - 1; r++) {
                             var ro = r * cols;
                             for (var c = 1; c < cols - 1; c++) {
-                                if (copy[ro + c] >= 0) continue;
+                                if (copy[ro + c] > -5) continue;
                                 var sum = 0, cnt = 0;
-                                var n1 = copy[ro + c - 1]; if (n1 >= 0) { sum += n1; cnt++; }
-                                var n2 = copy[ro + c + 1]; if (n2 >= 0) { sum += n2; cnt++; }
-                                var n3 = copy[ro - cols + c]; if (n3 >= 0) { sum += n3; cnt++; }
-                                var n4 = copy[ro + cols + c]; if (n4 >= 0) { sum += n4; cnt++; }
+                                var n1 = copy[ro + c - 1]; if (n1 > -5) { sum += n1; cnt++; }
+                                var n2 = copy[ro + c + 1]; if (n2 > -5) { sum += n2; cnt++; }
+                                var n3 = copy[ro - cols + c]; if (n3 > -5) { sum += n3; cnt++; }
+                                var n4 = copy[ro + cols + c]; if (n4 > -5) { sum += n4; cnt++; }
                                 if (cnt >= 3) data[ro + c] = sum / cnt;
                             }
                         }
 
                         heightGrid = { minX: minX, minZ: minZ, cellSize: cellSize, cols: cols, rows: rows, data: data };
+                    }
+
+                    // Stamp solid beach sand & pond bank triangles into heightGrid so the car drives cleanly on beach sand without sinking
+                    function stampSolidSandIntoHeightGrid(positions, indices, matrices, minSandY, localMinY, cityRoadCheck) {
+                        if (!heightGrid || !positions || !indices) return;
+                        var minX = heightGrid.minX;
+                        var minZ = heightGrid.minZ;
+                        var cellSize = heightGrid.cellSize;
+                        var cols = heightGrid.cols;
+                        var rows = heightGrid.rows;
+                        var data = heightGrid.data;
+
+                        // Pre-filter only dry/wet sand triangles in local space (skips 80% underwater tris!)
+                        var sandTris = [];
+                        for (var k = 0; k < indices.length; k += 3) {
+                            var a0 = indices[k] * 3;
+                            var a1 = indices[k + 1] * 3;
+                            var a2 = indices[k + 2] * 3;
+                            if (Math.max(positions[a0 + 1], positions[a1 + 1], positions[a2 + 1]) >= localMinY) {
+                                sandTris.push(a0, a1, a2);
+                            }
+                        }
+                        if (sandTris.length === 0) return;
+
+                        var vA = new BABYLON.Vector3();
+                        var vB = new BABYLON.Vector3();
+                        var vC = new BABYLON.Vector3();
+
+                        for (var mi = 0; mi < matrices.length; mi++) {
+                            var wm = matrices[mi];
+                            for (var i = 0; i < sandTris.length; i += 3) {
+                                var i0 = sandTris[i];
+                                var i1 = sandTris[i + 1];
+                                var i2 = sandTris[i + 2];
+
+                                vA.set(positions[i0], positions[i0 + 1], positions[i0 + 2]);
+                                vB.set(positions[i1], positions[i1 + 1], positions[i1 + 2]);
+                                vC.set(positions[i2], positions[i2 + 1], positions[i2 + 2]);
+                                BABYLON.Vector3.TransformCoordinatesToRef(vA, wm, vA);
+                                BABYLON.Vector3.TransformCoordinatesToRef(vB, wm, vB);
+                                BABYLON.Vector3.TransformCoordinatesToRef(vC, wm, vC);
+
+                                var maxTriY = Math.max(vA.y, vB.y, vC.y);
+                                if (maxTriY < minSandY) continue;
+
+                                var tMinX = Math.min(vA.x, vB.x, vC.x);
+                                var tMaxX = Math.max(vA.x, vB.x, vC.x);
+                                var tMinZ = Math.min(vA.z, vB.z, vC.z);
+                                var tMaxZ = Math.max(vA.z, vB.z, vC.z);
+
+                                var gx0 = Math.max(0, Math.floor((tMinX - minX) / cellSize));
+                                var gx1 = Math.min(cols - 1, Math.ceil((tMaxX - minX) / cellSize));
+                                var gz0 = Math.max(0, Math.floor((tMinZ - minZ) / cellSize));
+                                var gz1 = Math.min(rows - 1, Math.ceil((tMaxZ - minZ) / cellSize));
+
+                                var v0x = vC.x - vA.x, v0z = vC.z - vA.z;
+                                var v1x = vB.x - vA.x, v1z = vB.z - vA.z;
+                                var d00 = v0x * v0x + v0z * v0z;
+                                var d01 = v0x * v1x + v0z * v1z;
+                                var d11 = v1x * v1x + v1z * v1z;
+                                var denom = d00 * d11 - d01 * d01;
+                                if (Math.abs(denom) < 1e-8) continue;
+                                var inv = 1 / denom;
+
+                                for (var gz = gz0; gz <= gz1; gz++) {
+                                    var pz = minZ + gz * cellSize;
+                                    var v2z = pz - vA.z;
+                                    var rowOff = gz * cols;
+                                    for (var gx = gx0; gx <= gx1; gx++) {
+                                        var px = minX + gx * cellSize;
+                                        var v2x = px - vA.x;
+                                        var d02 = v0x * v2x + v0z * v2z;
+                                        var d12 = v1x * v2x + v1z * v2z;
+                                        var u = (d11 * d02 - d01 * d12) * inv;
+                                        var v = (d00 * d12 - d01 * d02) * inv;
+                                        if (u >= -0.02 && v >= -0.02 && u + v <= 1.02) {
+                                            var y = vA.y + u * (vC.y - vA.y) + v * (vB.y - vA.y);
+                                            if (y < minSandY) continue;
+                                            var cell = rowOff + gx;
+                                            // Keep existing city roads intact; only fill non-road coastal sand cells
+                                            if (cityRoadCheck && data[cell] >= 0) continue;
+                                            if (y > data[cell]) data[cell] = y;
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     // Extract all ground-floor building wall triangles into a fast 2D spatial hash (ZERO raycasts!)
@@ -1379,9 +1486,10 @@
                         return res;
                     }
 
-                    // Build invisible perimeter boundary ~10m outside city edges (allows short drive on sand, blocks open desert)
-                    var MAX_SAND_DIST = 10.0;
+                    // Build invisible perimeter boundary ~7.5m onto solid beach sand
+                    var MAX_SAND_DIST = 7.5;
                     var boundaryColResult = { x: 0, z: 0, speed: 0 };
+
                     function buildCityBoundary() {
                         if (!heightGrid) return;
                         var cellSize = heightGrid.cellSize;
@@ -1594,11 +1702,11 @@
                         mapBgCanvas.height = size;
                         var ctx = mapBgCanvas.getContext("2d");
 
-                        // Dark outer desert background
-                        ctx.fillStyle = "#1c1917";
+                        // Coastal ocean background
+                        ctx.fillStyle = "#0b4f6c";
                         ctx.fillRect(0, 0, size, size);
 
-                        // Shade playable sand zone (inside invisible boundary)
+                        // Shade golden beach sand zone (inside coastal shoreline boundary)
                         if (boundaryGrid) {
                             var img = ctx.getImageData(0, 0, size, size);
                             var pxData = img.data;
@@ -1607,12 +1715,12 @@
                                 for (var px = 0; px < size; px++) {
                                     var wx = cx + (px / size - 0.5) * span;
                                     var d = sampleBoundaryDist(wx, wz);
-                                    if (d <= MAX_SAND_DIST) {
+                                    if (d <= MAX_SAND_DIST + 2.0) {
                                         var idx = (py * size + px) * 4;
-                                        var isEdge = d > MAX_SAND_DIST - 1.4;
-                                        pxData[idx]     = isEdge ? 148 : 74;
-                                        pxData[idx + 1] = isEdge ? 108 : 58;
-                                        pxData[idx + 2] = isEdge ? 58  : 42;
+                                        var isFoam = d > MAX_SAND_DIST;
+                                        pxData[idx]     = isFoam ? 205 : 212;
+                                        pxData[idx + 1] = isFoam ? 232 : 178;
+                                        pxData[idx + 2] = isFoam ? 238 : 124;
                                         pxData[idx + 3] = 255;
                                     }
                                 }
@@ -1729,12 +1837,12 @@
 
                         var wSum = 0;
                         var hSum = 0;
-                        if (h00 >= 0) { var w00 = (1 - tx) * (1 - tz); hSum += h00 * w00; wSum += w00; }
-                        if (h10 >= 0) { var w10 = tx * (1 - tz); hSum += h10 * w10; wSum += w10; }
-                        if (h01 >= 0) { var w01 = (1 - tx) * tz; hSum += h01 * w01; wSum += w01; }
-                        if (h11 >= 0) { var w11 = tx * tz; hSum += h11 * w11; wSum += w11; }
+                        if (h00 > -5) { var w00 = (1 - tx) * (1 - tz); hSum += h00 * w00; wSum += w00; }
+                        if (h10 > -5) { var w10 = tx * (1 - tz); hSum += h10 * w10; wSum += w10; }
+                        if (h01 > -5) { var w01 = (1 - tx) * tz; hSum += h01 * w01; wSum += w01; }
+                        if (h11 > -5) { var w11 = tx * tz; hSum += h11 * w11; wSum += w11; }
 
-                        return wSum > 0 ? Math.max(0, hSum / wSum) : 0;
+                        return wSum > 0 ? (hSum / wSum) : 0;
                     }
 
                     // 5-point car support (center + 4 wheels) so car never sinks on white slabs or seams
@@ -1914,12 +2022,16 @@
                     var city3Promise = loadModelWithProgress("city3.glb", "city3");
                     var city4Promise = loadModelWithProgress("city4.glb", "city4");
                     var carPromise   = loadModelWithProgress("carmodel.glb", "car");
+                    var beachPromise = loadModelWithProgress("beach.glb", "beach").catch(function () { progress.beach = 1; updateProgress(); return null; });
+                    var oceanPromise = loadModelWithProgress("ocean_wave.glb", "ocean").catch(function () { progress.ocean = 1; updateProgress(); return null; });
 
-                    Promise.all([city2Promise, city3Promise, city4Promise, carPromise]).then(function (results) {
+                    Promise.all([city2Promise, city3Promise, city4Promise, carPromise, beachPromise, oceanPromise]).then(function (results) {
                         var city2Result = results[0];
                         var city3Result = results[1];
                         var city4Result = results[2];
                         var carResult   = results[3];
+                        var beachResult = results[4];
+                        var oceanResult = results[5];
 
                         // --- Assemble 3-District Mega City seamlessly on flat sandy earth (road plane at Y = +0.06) ---
                         var STREET_Y = 0.06;
@@ -2099,7 +2211,7 @@
                         });
                         // South Downtown: city4 rotated 90 deg (North edge at Z=0 touching city3 & city2)
                         var northCenterX = (b3.minX + b2.maxX) * 0.5;
-                        placeCityTile(city4Result, "city4", Math.PI / 2, function (bb) {
+                        var b4 = placeCityTile(city4Result, "city4", Math.PI / 2, function (bb) {
                             var cx = (bb.minimumWorld.x + bb.maximumWorld.x) * 0.5;
                             return { x: northCenterX - cx, z: -bb.maximumWorld.z };
                         });
@@ -2121,58 +2233,367 @@
                         buildCityMinimap(roadMeshes, sidewalkMeshes, grassMeshes);
                         spawnState = findRoadSpawn();
 
-                        // Tile models/beach.glb around all 4 outer sides of the mega city using GPU instances
-                        (function setupBeachPerimeter(bounds) {
-                            BABYLON.SceneLoader.ImportMeshAsync("", "./models/", "beach.glb", scene).then(function (beachResult) {
-                                var srcRoot = beachResult.meshes[0];
-                                srcRoot.position.set(0, -500, 0); // keep source enabled for instances, but out of view
-                                var srcMeshes = [];
-                                beachResult.meshes.forEach(function (m) {
-                                    if (!m.getTotalVertices || m.getTotalVertices() === 0) return;
-                                    m.isPickable = false;
-                                    m.receiveShadows = false;
-                                    if (m.material) {
-                                        m.material.environmentIntensity = 0.55;
-                                        if (typeof m.material.freeze === "function") m.material.freeze();
+                        // Helper: build a clean, morph-free, node-transform-baked UV-grid mesh from a GLB for fast ThinInstancing
+                        function buildUVResampledMesh(glbMeshes, nu, nv, vMin, vMax, name, flipSandZIfPositive) {
+                            var count = nu * nv;
+                            var sx = new Float64Array(count);
+                            var sy = new Float64Array(count);
+                            var sz = new Float64Array(count);
+                            var cnt = new Int32Array(count);
+                            var vTmp = new BABYLON.Vector3();
+                            var sharedMat = null;
+
+                            for (var mi = 0; mi < glbMeshes.length; mi++) {
+                                var m = glbMeshes[mi];
+                                if (!m.getTotalVertices || m.getTotalVertices() === 0) continue;
+                                m.computeWorldMatrix(true);
+                                var wm = m.getWorldMatrix();
+                                if (!sharedMat && m.material) sharedMat = m.material;
+
+                                var pos = m.getVerticesData(BABYLON.VertexBuffer.PositionKind);
+                                var uvs = m.getVerticesData(BABYLON.VertexBuffer.UVKind);
+                                if (!pos || !uvs) continue;
+
+                                var vCount = pos.length / 3;
+                                for (var i = 0; i < vCount; i++) {
+                                    var u = uvs[i * 2];
+                                    var v = uvs[i * 2 + 1];
+                                    if (v < vMin - 0.02 || v > vMax + 0.02) continue;
+
+                                    vTmp.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
+                                    BABYLON.Vector3.TransformCoordinatesToRef(vTmp, wm, vTmp);
+
+                                    var tnU = Math.max(0, Math.min(1, u));
+                                    var tnV = Math.max(0, Math.min(1, (v - vMin) / (vMax - vMin)));
+                                    var iu = Math.round(tnU * (nu - 1));
+                                    var iv = Math.round(tnV * (nv - 1));
+                                    var cell = iv * nu + iu;
+                                    sx[cell] += vTmp.x;
+                                    sy[cell] += vTmp.y;
+                                    sz[cell] += vTmp.z;
+                                    cnt[cell]++;
+                                }
+                            }
+
+                            for (var c = 0; c < count; c++) {
+                                if (cnt[c] > 0) {
+                                    sx[c] /= cnt[c];
+                                    sy[c] /= cnt[c];
+                                    sz[c] /= cnt[c];
+                                }
+                            }
+
+                            // Fill any rare empty cell via nearest neighbor sweep
+                            for (var pass = 0; pass < 3; pass++) {
+                                for (var r = 0; r < nv; r++) {
+                                    for (var col = 0; col < nu; col++) {
+                                        var idx = r * nu + col;
+                                        if (cnt[idx] > 0) continue;
+                                        var ax = 0, ay = 0, az = 0, n = 0;
+                                        var nb = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+                                        for (var k = 0; k < 4; k++) {
+                                            var nr = r + nb[k][1], nc = col + nb[k][0];
+                                            if (nr >= 0 && nr < nv && nc >= 0 && nc < nu && cnt[nr * nu + nc] > 0) {
+                                                var ni = nr * nu + nc;
+                                                ax += sx[ni]; ay += sy[ni]; az += sz[ni]; n++;
+                                            }
+                                        }
+                                        if (n > 0) {
+                                            sx[idx] = ax / n; sy[idx] = ay / n; sz[idx] = az / n;
+                                            cnt[idx] = 1;
+                                        }
                                     }
-                                    srcMeshes.push(m);
-                                });
-                                if (srcMeshes.length === 0) return;
-
-                                var scale = 0.65;
-                                var shoreLocalZ = -205 * scale; // shoreline transition in beach.glb local space
-                                var yOffset = 2.8;              // brings beach shore & ocean cleanly into view around city
-                                var tileStep = 220;             // overlapping step so corners & edges have zero gaps
-
-                                function spawnBeachTile(wx, wz, rotY, tag) {
-                                    var root = new BABYLON.TransformNode("beachTile_" + tag, scene);
-                                    root.position.set(wx, yOffset, wz);
-                                    root.rotation.y = rotY;
-                                    root.scaling.setAll(scale);
-                                    for (var i = 0; i < srcMeshes.length; i++) {
-                                        var inst = srcMeshes[i].createInstance("beachInst_" + tag + "_" + i);
-                                        inst.parent = root;
-                                        inst.isPickable = false;
-                                        inst.doNotSyncBoundingInfo = true;
-                                        inst.freezeWorldMatrix();
-                                    }
-                                    root.freezeWorldMatrix();
                                 }
+                            }
 
-                                var pad = 120;
-                                // North (+Z) & South (-Z) shorelines
-                                for (var x = bounds.minX - pad; x <= bounds.maxX + pad; x += tileStep) {
-                                    spawnBeachTile(x, bounds.maxZ - shoreLocalZ, 0, "N_" + Math.round(x));
-                                    spawnBeachTile(x, bounds.minZ + shoreLocalZ, Math.PI, "S_" + Math.round(x));
+                            // Ensure beach sand side (v -> vMax) is always -Z and water side (v -> vMin) is +Z
+                            if (flipSandZIfPositive) {
+                                var sandZ = 0, waterZ = 0;
+                                for (var c2 = 0; c2 < nu; c2++) {
+                                    waterZ += sz[c2];
+                                    sandZ += sz[(nv - 1) * nu + c2];
                                 }
-                                // East (+X) & West (-X) shorelines
-                                for (var z = bounds.minZ - pad; z <= bounds.maxZ + pad; z += tileStep) {
-                                    spawnBeachTile(bounds.maxX - shoreLocalZ, z, Math.PI / 2, "E_" + Math.round(z));
-                                    spawnBeachTile(bounds.minX + shoreLocalZ, z, -Math.PI / 2, "W_" + Math.round(z));
+                                if (sandZ > waterZ) {
+                                    for (var c3 = 0; c3 < count; c3++) sz[c3] = -sz[c3];
                                 }
-                            }).catch(function () {
-                                // Optional local asset; if absent, sandy ground continues seamlessly
+                            }
+
+                            var positions = new Float32Array(count * 3);
+                            var outUvs = new Float32Array(count * 2);
+                            for (var rr = 0; rr < nv; rr++) {
+                                var vOut = vMin + (rr / (nv - 1)) * (vMax - vMin);
+                                for (var cc = 0; cc < nu; cc++) {
+                                    var gIdx = rr * nu + cc;
+                                    positions[gIdx * 3]     = sx[gIdx];
+                                    positions[gIdx * 3 + 1] = sy[gIdx];
+                                    positions[gIdx * 3 + 2] = sz[gIdx];
+                                    outUvs[gIdx * 2]     = cc / (nu - 1);
+                                    outUvs[gIdx * 2 + 1] = vOut;
+                                }
+                            }
+
+                            var indices = [];
+                            for (var r3 = 0; r3 < nv - 1; r3++) {
+                                for (var c4 = 0; c4 < nu - 1; c4++) {
+                                    var a = r3 * nu + c4;
+                                    var b = a + 1;
+                                    var cVert = a + nu;
+                                    var d = cVert + 1;
+                                    indices.push(a, cVert, b);
+                                    indices.push(b, cVert, d);
+                                }
+                            }
+
+                            var normals = new Float32Array(count * 3);
+                            BABYLON.VertexData.ComputeNormals(positions, indices, normals);
+                            var nyAvg = 0;
+                            for (var ni2 = 1; ni2 < normals.length; ni2 += 3) nyAvg += normals[ni2];
+                            if (nyAvg < 0) {
+                                for (var ti = 0; ti < indices.length; ti += 3) {
+                                    var tmpI = indices[ti + 1];
+                                    indices[ti + 1] = indices[ti + 2];
+                                    indices[ti + 2] = tmpI;
+                                }
+                                BABYLON.VertexData.ComputeNormals(positions, indices, normals);
+                            }
+
+                            var mesh = new BABYLON.Mesh(name, scene);
+                            var vd = new BABYLON.VertexData();
+                            vd.positions = positions;
+                            vd.indices = indices;
+                            vd.normals = normals;
+                            vd.uvs = outUvs;
+                            vd.applyToMesh(mesh, false);
+
+                            mesh.isPickable = false;
+                            mesh.receiveShadows = false;
+                            mesh.material = sharedMat;
+                            mesh.refreshBoundingInfo(true);
+                            return { mesh: mesh, positions: positions, indices: indices, sx: sx, sy: sy, sz: sz, nu: nu, nv: nv };
+                        }
+
+                        // Helper: pack transformation matrices into frustum-culled ThinInstance clusters (unique Geometry per cluster!)
+                        function spawnThinClusters(templateMesh, matrices, clusterSize, prefix, bobPhaseStep) {
+                            if (!templateMesh || matrices.length === 0) return [];
+                            var buckets = {};
+                            for (var i = 0; i < matrices.length; i++) {
+                                var m = matrices[i];
+                                var wx = m.m[12];
+                                var wz = m.m[14];
+                                var bx = Math.floor(wx / clusterSize);
+                                var bz = Math.floor(wz / clusterSize);
+                                var key = bx + "_" + bz;
+                                if (!buckets[key]) buckets[key] = [];
+                                buckets[key].push(m);
+                            }
+                            var keys = Object.keys(buckets);
+                            var clusters = [];
+                            templateMesh.setEnabled(false);
+                            for (var ki = 0; ki < keys.length; ki++) {
+                                var list = buckets[keys[ki]];
+                                var buf = new Float32Array(list.length * 16);
+                                for (var j = 0; j < list.length; j++) {
+                                    buf.set(list[j].m, j * 16);
+                                }
+                                var cMesh = templateMesh.clone(prefix + "_cluster_" + keys[ki], null, true);
+                                cMesh.makeGeometryUnique();
+                                cMesh.setEnabled(true);
+                                cMesh.isPickable = false;
+                                cMesh.receiveShadows = false;
+                                cMesh.thinInstanceSetBuffer("matrix", buf, 16, true);
+                                cMesh.thinInstanceRefreshBoundingInfo(true);
+                                clusters.push({ mesh: cMesh, phase: ki * bobPhaseStep, baseY: cMesh.position.y });
+                            }
+                            return clusters;
+                        }
+
+                        // Build small natural beach perimeter & 2,500+ ocean_wave tiles synchronously now that GLBs are loaded
+                        (function setupCoastAndOcean(bounds) {
+                            var oceanClusters = [];
+                            var waveAnimTime = 0;
+                            scene.onBeforeRenderObservable.add(function () {
+                                if (oceanClusters.length === 0) return;
+                                waveAnimTime += engine.getDeltaTime() * 0.0014;
+                                for (var i = 0; i < oceanClusters.length; i++) {
+                                    var c = oceanClusters[i];
+                                    c.mesh.position.y = c.baseY + Math.sin(waveAnimTime + c.phase) * 0.04;
+                                }
                             });
+
+                            // 1) Build small natural coastal beach tiles (beach.glb) hugging ALL outer road edges
+                            if (beachResult) {
+                                    var beachData = buildUVResampledMesh(beachResult.meshes, 42, 46, 0.56, 1.0, "beachCoastTemplate", true);
+
+                                    // Clean beach PBR material: remove dark clearcoat/occlusion artifacts so sand is warm & bright
+                                    var bMat = beachData.mesh.material;
+                                    if (bMat) {
+                                        if (bMat.clearCoat) bMat.clearCoat.isEnabled = false;
+                                        bMat.metallic = 0.0;
+                                        bMat.roughness = 0.86;
+                                        bMat.environmentIntensity = 0.55;
+                                        bMat.backFaceCulling = false;
+                                        bMat.useRadianceOcclusion = false;
+                                        bMat.useHorizonOcclusion = false;
+                                        bMat.albedoColor = new BABYLON.Color3(1.08, 1.04, 0.96);
+                                        bMat.__keepDynamicForThinInstances = true;
+                                    }
+
+                                    // Remove raw high-poly source meshes cleanly after resampling
+                                    beachResult.meshes.forEach(function (m) {
+                                        if (m !== beachData.mesh) m.dispose();
+                                    });
+
+                                    // Measure sand-top local Y & Z in resampled beach mesh
+                                    var sandLocalZ = 0, sandLocalY = 0;
+                                    for (var c = 0; c < beachData.nu; c++) {
+                                        var topIdx = (beachData.nv - 1) * beachData.nu + c;
+                                        sandLocalZ += beachData.sz[topIdx];
+                                        sandLocalY += beachData.sy[topIdx];
+                                    }
+                                    sandLocalZ /= beachData.nu; // ~ -307 (sand edge)
+                                    sandLocalY /= beachData.nu; // ~ +9.98 (sand height)
+
+                                    var bScaleX = 0.052; // ~19.8m proportional natural beach width per tile
+                                    var bScaleY = 0.026; // gentle coastal sand slope (~0.25m over dry sand)
+                                    var bScaleZ = 0.068; // ~16m natural beach shore + shallow shelf
+                                    var bYOffset = -sandLocalY * bScaleY - 0.01; // sand edge sits flush at Y = -0.01m right next to road
+                                    var innerAnchor = sandLocalZ * bScaleZ;
+
+                                    var beachMatrices = [];
+                                    function pushBeachMatrix(wx, wz, rotY, sx, sy, sz, yOff) {
+                                        var mat = BABYLON.Matrix.Compose(
+                                            new BABYLON.Vector3(sx, sy, sz),
+                                            BABYLON.Quaternion.RotationYawPitchRoll(rotY, 0, 0),
+                                            new BABYLON.Vector3(wx, yOff, wz)
+                                        );
+                                        beachMatrices.push(mat);
+                                    }
+
+                                    function addShoreLine(x0, z0, x1, z1, rotY, step) {
+                                        var len = Math.hypot(x1 - x0, z1 - z0);
+                                        var count = Math.max(1, Math.ceil(len / step));
+                                        var fwdX = Math.sin(rotY);
+                                        var fwdZ = Math.cos(rotY);
+                                        for (var k = 0; k <= count; k++) {
+                                            var t = k / count;
+                                            var ex = x0 + (x1 - x0) * t;
+                                            var ez = z0 + (z1 - z0) * t;
+                                            // Place sand inner edge tucked 0.6m under road edge so zero gap appears
+                                            var rx = ex - fwdX * (innerAnchor + 0.6);
+                                            var rz = ez - fwdZ * (innerAnchor + 0.6);
+                                            pushBeachMatrix(rx, rz, rotY, bScaleX, bScaleY, bScaleZ, bYOffset);
+                                        }
+                                    }
+
+                                    var bStep = 11.5; // tight overlap of proportional 19.8m natural beach tiles
+                                    // True outer edges of city3 (NW), city2 (NE), city4 (S)
+                                    addShoreLine(b3.minX, b3.maxZ, b3.maxX, b3.maxZ, 0, bStep);             // city3 North
+                                    addShoreLine(b2.minX, b2.maxZ, b2.maxX, b2.maxZ, 0, bStep);             // city2 North
+                                    addShoreLine(b2.maxX, b2.minZ, b2.maxX, b2.maxZ, Math.PI / 2, bStep);   // city2 East
+                                    addShoreLine(b4.maxX, b4.minZ, b4.maxX, b4.maxZ, Math.PI / 2, bStep);   // city4 East
+                                    addShoreLine(b4.minX, b4.minZ, b4.maxX, b4.minZ, Math.PI, bStep);       // city4 South
+                                    addShoreLine(b4.minX, b4.minZ, b4.minX, b4.maxZ, -Math.PI / 2, bStep);  // city4 West
+                                    addShoreLine(b3.minX, b3.minZ, b3.minX, b3.maxZ, -Math.PI / 2, bStep);  // city3 West
+
+                                    // Rounded beach corners so no gap opens at 90-degree road intersections
+                                    var corners = [
+                                        { x: b3.minX, z: b3.maxZ, a0: -Math.PI / 2, a1: 0 },
+                                        { x: b2.maxX, z: b2.maxZ, a0: 0, a1: Math.PI / 2 },
+                                        { x: b4.maxX, z: b4.minZ, a0: Math.PI / 2, a1: Math.PI },
+                                        { x: b4.minX, z: b4.minZ, a0: Math.PI, a1: Math.PI * 1.5 },
+                                        { x: b3.minX, z: b3.minZ, a0: -Math.PI, a1: -Math.PI / 2 },
+                                        { x: b2.maxX, z: b2.minZ, a0: 0, a1: Math.PI / 2 }
+                                    ];
+                                    corners.forEach(function (cn) {
+                                        for (var ci = 1; ci <= 3; ci++) {
+                                            var ang = cn.a0 + (cn.a1 - cn.a0) * (ci / 4);
+                                            var fx = Math.sin(ang);
+                                            var fz = Math.cos(ang);
+                                            pushBeachMatrix(cn.x - fx * (innerAnchor + 0.6), cn.z - fz * (innerAnchor + 0.6), ang, bScaleX * 1.05, bScaleY, bScaleZ, bYOffset);
+                                        }
+                                    });
+
+                                    // Stamp solid coastal sand surface into heightGrid BEFORE spawning clustered meshes
+                                    stampSolidSandIntoHeightGrid(beachData.positions, beachData.indices, beachMatrices, -0.22, -1.0, true);
+                                    spawnThinClusters(beachData.mesh, beachMatrices, 95, "beachCoast", 0);
+                                }
+
+                                // 2) Build 2,500+ small natural ocean_wave.glb copies surrounding the coastline
+                                if (oceanResult) {
+                                    var oceanData = buildUVResampledMesh(oceanResult.meshes, 25, 25, 0.0, 1.0, "oceanWaveTemplate", false);
+
+                                    // Center wave height around Y = 0 so scaling & water level alignment are exact
+                                    var posArr = oceanData.positions;
+                                    var ySum = 0;
+                                    var vTotal = posArr.length / 3;
+                                    for (var yi = 0; yi < vTotal; yi++) ySum += posArr[yi * 3 + 1];
+                                    var yMid = ySum / Math.max(1, vTotal);
+                                    for (var yi2 = 0; yi2 < vTotal; yi2++) posArr[yi2 * 3 + 1] -= yMid;
+                                    oceanData.mesh.updateVerticesData(BABYLON.VertexBuffer.PositionKind, posArr);
+                                    oceanData.mesh.refreshBoundingInfo(true);
+
+                                    // Clean opaque turquoise water material (prevents black void transparency bleed-through & sorting flicker)
+                                    var oMat = oceanData.mesh.material;
+                                    if (oMat) {
+                                        oMat.transparencyMode = BABYLON.Material.MATERIAL_OPAQUE;
+                                        oMat.alpha = 1.0;
+                                        oMat.metallic = 0.05;
+                                        oMat.roughness = 0.18;
+                                        oMat.environmentIntensity = 0.85;
+                                        oMat.backFaceCulling = false;
+                                        oMat.useRadianceOcclusion = false;
+                                        oMat.useHorizonOcclusion = false;
+                                        oMat.albedoColor = new BABYLON.Color3(0.22, 0.72, 0.82);
+                                        oMat.emissiveColor = new BABYLON.Color3(0.01, 0.09, 0.12);
+                                        oMat.__keepDynamicForThinInstances = true;
+                                    }
+
+                                    oceanResult.meshes.forEach(function (m) {
+                                        if (m !== oceanData.mesh) m.dispose();
+                                    });
+
+                                    // Small natural ocean wave size (~15m x 15m per tile, ~0.45m wave height) -> ~2,500+ tiles!
+                                    var oScaleXZ = 0.074;
+                                    var oScaleY  = 0.052;
+                                    var oceanSurfaceY = -0.34; // sits cleanly where beach.glb foam meets the sea
+                                    var oStep = 13.8;          // slight overlap with random 90-deg rotation for seamless organic sea
+                                    var outerPad = 240;
+                                    var dryBeachPad = 12.2;    // waves tuck smoothly under sloping beach shore with zero dark gaps
+
+                                    var oceanMatrices = [];
+                                    var seed = 42;
+                                    function nextRandInt4() {
+                                        seed = (seed * 1664525 + 1013904223) >>> 0;
+                                        return (seed >>> 28) & 3;
+                                    }
+
+                                    function isOverCityOrDryBeach(wx, wz) {
+                                        var boxes = [b3, b2, b4];
+                                        for (var bi = 0; bi < boxes.length; bi++) {
+                                            var bx = boxes[bi];
+                                            if (wx > bx.minX - dryBeachPad && wx < bx.maxX + dryBeachPad &&
+                                                wz > bx.minZ - dryBeachPad && wz < bx.maxZ + dryBeachPad) {
+                                                return true;
+                                            }
+                                        }
+                                        return false;
+                                    }
+
+                                    for (var ox = bounds.minX - outerPad; ox <= bounds.maxX + outerPad; ox += oStep) {
+                                        for (var oz = bounds.minZ - outerPad; oz <= bounds.maxZ + outerPad; oz += oStep) {
+                                            if (isOverCityOrDryBeach(ox, oz)) continue;
+
+                                            var rot90 = nextRandInt4() * (Math.PI * 0.5);
+                                            oceanMatrices.push(BABYLON.Matrix.Compose(
+                                                new BABYLON.Vector3(oScaleXZ, oScaleY, oScaleXZ),
+                                                BABYLON.Quaternion.RotationYawPitchRoll(rot90, 0, 0),
+                                                new BABYLON.Vector3(ox, oceanSurfaceY, oz)
+                                            ));
+                                        }
+                                    }
+
+                                    oceanClusters = spawnThinClusters(oceanData.mesh, oceanMatrices, 85, "oceanWave", 0.9);
+                                }
                         })(cityBounds);
 
                         // --- Setup Porsche 911 Turbo (kill expensive transmission RTT & coat overdraw, merge static body) ---
@@ -2370,14 +2791,16 @@
                         shadowMat.freeze();
                         carShadowDisc.material = shadowMat;
 
-                        // Freeze all car materials & lock material dirty checks for maximum FPS
-                        scene.materials.forEach(function (mat) {
-                            if (mat && mat.name !== "skyMaterial" && typeof mat.freeze === "function") {
+                        // Freeze static city & car materials only; keep beach & ocean ThinInstance materials unfrozen so off-screen clusters compile cleanly
+                        scene.executeWhenReady(function () {
+                            scene.materials.forEach(function (mat) {
+                                if (!mat || typeof mat.freeze !== "function") return;
+                                if (mat.name === "skyMaterial" || mat.name === "PlaneShape" || mat.name === "material") return;
+                                if (mat.__keepDynamicForThinInstances) return;
                                 mat.freeze();
-                            }
+                            });
+                            scene.cleanCachedTextureBuffer();
                         });
-                        scene.blockMaterialDirtyMechanism = true;
-                        scene.cleanCachedTextureBuffer();
 
                         // Place the Porsche cleanly on the open road & activate nearby chunks
                         resetCarToRoad();
@@ -2493,7 +2916,7 @@
                         } else {
                             nextY = rawGroundY;
                         }
-                        carRoot.position.y = Math.max(0, nextY);
+                        carRoot.position.y = Math.max(-0.35, nextY);
                         carRoot.rotation.set(0, heading, 0);
 
                         // Subtle suspension pitch & roll + 4-wheel slope alignment
