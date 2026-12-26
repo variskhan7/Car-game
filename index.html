@@ -774,13 +774,20 @@
                 scene.autoClearDepthAndStencil = true;
                 scene.skipPointerMovePicking = true; // never raycast meshes on mouse move
 
-                // Soft desert-haze horizon fog so distant edge of sandy ground blends smoothly into sky
+                // Crisp atmospheric horizon fog (light enough to keep distant buildings rich, not milky)
                 scene.fogMode = BABYLON.Scene.FOGMODE_EXP2;
-                scene.fogColor = new BABYLON.Color3(0.84, 0.87, 0.90);
-                scene.fogDensity = 0.0014;
+                scene.fogColor = new BABYLON.Color3(0.78, 0.85, 0.93);
+                scene.fogDensity = 0.00105;
+
+                // ACES Filmic Tone Mapping + Contrast for rich, non-washed-out colors
+                var imgProc = scene.imageProcessingConfiguration;
+                imgProc.toneMappingEnabled = true;
+                imgProc.toneMappingType = BABYLON.ImageProcessingConfiguration.TONEMAPPING_ACES;
+                imgProc.exposure = 1.08;
+                imgProc.contrast = 1.28;
 
                 // Sun direction shared between the sky shader and directional light
-                var sunDirection = new BABYLON.Vector3(0.42, 0.28, 0.86).normalize();
+                var sunDirection = new BABYLON.Vector3(0.42, 0.32, 0.85).normalize();
 
                 // Low third-person chase camera behind the car so the road ahead & skyline are clearly visible
                 var camera = new BABYLON.ArcRotateCamera(
@@ -793,29 +800,30 @@
                 );
                 camera.attachControl(canvas, true);
                 camera.fov = 0.9;
+                camera.minZ = 0.8;
+                camera.maxZ = 950;
                 camera.lowerBetaLimit = BABYLON.Tools.ToRadians(35);
                 camera.upperBetaLimit = BABYLON.Tools.ToRadians(85);
                 camera.lowerRadiusLimit = 5.0;
                 camera.upperRadiusLimit = 22;
-                camera.maxZ = 2000;
                 camera.wheelPrecision = 24;
                 // Disable ArcRotateCamera's default arrow-key orbiting so Arrow Keys drive the car
                 if (camera.inputs.attached.keyboard) {
                     camera.inputs.remove(camera.inputs.attached.keyboard);
                 }
 
-                // Ambient sky / warm sandy ground hemisphere lighting
+                // Balanced sky/ground hemisphere fill (keeps shadow side of buildings rich, not flat)
                 var hemiLight = new BABYLON.HemisphericLight("hemiLight", new BABYLON.Vector3(0, 1, 0), scene);
-                hemiLight.intensity = 0.78;
-                hemiLight.diffuse = new BABYLON.Color3(0.96, 0.97, 1.0);
-                hemiLight.groundColor = new BABYLON.Color3(0.55, 0.43, 0.28);
+                hemiLight.intensity = 0.42;
+                hemiLight.diffuse = new BABYLON.Color3(0.86, 0.92, 1.0);
+                hemiLight.groundColor = new BABYLON.Color3(0.38, 0.30, 0.22);
 
-                // Directional sunlight (zero heavy shadow-map RTT pass — car uses crisp 2-tri contact shadow!)
+                // Warm directional sunlight for crisp building & car shading
                 var sunLight = new BABYLON.DirectionalLight("sunLight", sunDirection.scale(-1), scene);
                 sunLight.position = sunDirection.scale(60);
-                sunLight.intensity = 1.6;
+                sunLight.intensity = 1.35;
                 sunLight.diffuse = new BABYLON.Color3(1.0, 0.95, 0.86);
-                sunLight.specular = new BABYLON.Color3(1.0, 0.95, 0.86);
+                sunLight.specular = new BABYLON.Color3(0.85, 0.82, 0.76);
 
                 // 1) Sky (Aasman)
                 var skyDome = createSky(scene, sunDirection);
@@ -823,13 +831,13 @@
                 // 2) Completely flat, realistic rough sandy-brown earth (Jameen) at y = 0
                 var ground = createSandyGround(scene);
 
-                // Lightweight procedural PBR Environment Reflection from sky & sandy earth (128px baked once)
+                // Lightweight procedural PBR Environment Reflection from sky & sandy earth
                 var envProbe = new BABYLON.ReflectionProbe("skyEnvProbe", 128, scene);
                 envProbe.position.set(0, 3, 0);
                 envProbe.renderList.push(skyDome, ground);
                 envProbe.refreshRate = BABYLON.RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
                 scene.environmentTexture = envProbe.cubeTexture;
-                scene.environmentIntensity = 1.15;
+                scene.environmentIntensity = 0.65;
 
                 // Track user camera drag so chase camera lets you orbit freely around the car
                 var lastUserOrbitTime = -10000;
@@ -2008,16 +2016,28 @@
                                 var mat = m.material;
                                 var matName = mat && mat.name ? mat.name : "";
 
-                                // Prevent expensive double-render pass from glass transmission & fix decal z-fighting
+                                // Prevent expensive double-render pass from glass transmission, fix road glare & distant z-fighting
                                 if (mat) {
                                     if (mat.subSurface && mat.subSurface.isRefractionEnabled) {
                                         mat.subSurface.isRefractionEnabled = false;
                                         mat.alpha = 0.35;
                                     }
-                                    if (matName === "CityGen_lanes_white" || matName === "CityGen_lanes_secondary_color") {
-                                        mat.zOffset = -1;
+                                    if (matName === "CityGen_Streets" || matName === "CityGenside_walks" || matName === "CityGen_Curb" || matName === "CityGen_Grass") {
+                                        if (typeof mat.roughness === "number") mat.roughness = Math.max(mat.roughness, 0.92);
+                                        if (typeof mat.metallic === "number") mat.metallic = 0.0;
+                                        mat.environmentIntensity = 0.22;
+                                    } else if (matName === "CityGen_lanes_white" || matName === "CityGen_lanes_secondary_color") {
+                                        if (typeof mat.roughness === "number") mat.roughness = 0.88;
+                                        mat.environmentIntensity = 0.25;
+                                        mat.zOffset = -3;
+                                        m.position.y += 0.008;
                                     } else if (matName === "Street_Assets.001" || matName.indexOf("CityGenTCom_DecalsStain") === 0) {
-                                        mat.zOffset = -2;
+                                        mat.environmentIntensity = 0.25;
+                                        mat.zOffset = -5;
+                                        m.position.y += 0.015;
+                                    } else if (/Facades|Brick_Wall|concrete|Doors|roof/i.test(matName)) {
+                                        if (typeof mat.roughness === "number") mat.roughness = Math.max(mat.roughness, 0.78);
+                                        mat.environmentIntensity = 0.38;
                                     }
                                 }
 
