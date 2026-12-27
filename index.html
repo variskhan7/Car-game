@@ -474,8 +474,12 @@
             var engine = new BABYLON.Engine(canvas, true, {
                 preserveDrawingBuffer: false,
                 stencil: false,
-                powerPreference: "high-performance"
+                powerPreference: "high-performance",
+                doNotHandleContextLost: true
             });
+            // Cap fragment fill-rate slightly on high-res/touch devices for silky-smooth FPS
+            var isTouchDevice = ("ontouchstart" in window) || (navigator.maxTouchPoints > 0);
+            engine.setHardwareScalingLevel(isTouchDevice || window.innerWidth > 1440 ? 1.2 : 1.0);
 
             // Register custom GLSL shaders for a procedural daytime sky (gradient + sun + drifting clouds)
             BABYLON.Effect.ShadersStore["skyVertexShader"] = `
@@ -731,13 +735,13 @@
                 ground.freezeWorldMatrix();
                 ground.doNotSyncBoundingInfo = true;
 
-                // Deep coastal ocean seabed plane underneath waves covering city + West forest peninsula
+                // Deep coastal ocean seabed plane underneath waves covering city + West forest + East mountains
                 var oceanFloor = BABYLON.MeshBuilder.CreateGround("oceanSeabedFloor", {
                     width: 2400,
                     height: 2400,
                     subdivisions: 1
                 }, scene);
-                oceanFloor.position.set(-140, -2.5, -5);
+                oceanFloor.position.set(-80, -2.5, -5);
                 oceanFloor.isPickable = false;
                 oceanFloor.receiveShadows = false;
                 var floorMat = new BABYLON.StandardMaterial("oceanSeabedMat", scene);
@@ -1030,22 +1034,23 @@
                         });
                     })();
 
-                    // Track combined download progress for city2, city3, city4, green_forest_web, beach_web, ocean_wave_web + carmodel.glb
-                    var progress = { city2: 0, city3: 0, city4: 0, car: 0, forest: 0, beach: 0, ocean: 0 };
+                    // Track combined download progress for city2, city3, city4, green_forest_web, forest_mountains_web, beach_web, ocean_wave_web + carmodel.glb
+                    var progress = { city2: 0, city3: 0, city4: 0, car: 0, forest: 0, mountain: 0, beach: 0, ocean: 0 };
                     function updateProgress() {
                         var totalPct = Math.round((
-                            progress.city2 * 0.18 +
-                            progress.city3 * 0.24 +
-                            progress.city4 * 0.31 +
-                            progress.car * 0.13 +
+                            progress.city2 * 0.16 +
+                            progress.city3 * 0.22 +
+                            progress.city4 * 0.29 +
+                            progress.car * 0.12 +
                             progress.forest * 0.12 +
+                            progress.mountain * 0.07 +
                             progress.beach * 0.01 +
                             progress.ocean * 0.01
                         ) * 100);
                         loadingBar.style.width = Math.min(100, totalPct) + "%";
                         loadingText.textContent =
                             "Cities: " + Math.round(((progress.city2 + progress.city3 + progress.city4) / 3) * 100) + "%  •  " +
-                            "Forest & Coast: " + Math.round(((progress.forest + progress.beach + progress.ocean) / 3) * 100) + "%  •  " +
+                            "Forest & Mtns: " + Math.round(((progress.forest + progress.mountain) / 2) * 100) + "%  •  " +
                             "Car: " + Math.round(progress.car * 100) + "%";
                     }
 
@@ -1057,11 +1062,13 @@
                     var totalChunkMeshes = 0;
                     var cityBounds = { minX: -160, maxX: 110, minZ: -180, maxZ: 170, maxY: 85 };
                     var forestZone = { minX: -368, maxX: -147.5, minZ: -110.5, maxZ: 110.5, centerX: -258.0, centerZ: 0.0, scale: 0.85, yOffset: -0.18, shoreMinZ: -110.0, shoreMaxZ: 110.0, shoreMinX: -367.5 };
+                    var mountainZone = { minX: 85.0, maxX: 204.0, minZ: -112.0, maxZ: 112.0, shoreMaxX: 202.0, shoreMinZ: -110.0, shoreMaxZ: 110.0 };
                     var forestTreeSpots = [];
+                    var mountainPeakSpots = [];
 
-                    var heightGrid = null;   // Float32Array baked once from all 3 cities + green forest terrain
-                    var wallGrid = null;     // Spatial hash of ground-floor building, tree trunk & parked-car walls
-                    var boundaryGrid = null; // 2D distance field from city + forest edge -> invisible coastal boundary
+                    var heightGrid = null;   // Float32Array baked once from all 3 cities + West forest + East mountains terrain
+                    var wallGrid = null;     // Spatial hash of ground-floor building, tree trunk, steep cliff & parked-car walls
+                    var boundaryGrid = null; // 2D distance field from city + forest + mountain edge -> invisible coastal boundary
 
                     // Merge array of static meshes grouped by material & vertex attribute layout
                     function mergeGroupByMaterial(meshes, label) {
@@ -1104,11 +1111,11 @@
                     var INVALID_HEIGHT = -10.0;
                     function buildCityHeightGrid(surfaceMeshes) {
                         var cellSize = 0.6;
-                        var pad = 42.0; // cover city + forest peninsula + outer beach sand
+                        var pad = 42.0; // cover city + West forest + East mountains + outer beach sand
                         var minX = Math.min(cityBounds.minX, forestZone.minX) - pad;
-                        var maxX = cityBounds.maxX + pad;
-                        var minZ = Math.min(cityBounds.minZ, forestZone.minZ) - pad;
-                        var maxZ = Math.max(cityBounds.maxZ, forestZone.maxZ) + pad;
+                        var maxX = Math.max(cityBounds.maxX, mountainZone.maxX) + pad;
+                        var minZ = Math.min(cityBounds.minZ, forestZone.minZ, mountainZone.minZ) - pad;
+                        var maxZ = Math.max(cityBounds.maxZ, forestZone.maxZ, mountainZone.maxZ) + pad;
                         var cols = Math.ceil((maxX - minX) / cellSize) + 1;
                         var rows = Math.ceil((maxZ - minZ) / cellSize) + 1;
                         var data = new Float32Array(cols * rows);
@@ -1297,9 +1304,9 @@
                         var cellSize = 8.0;
                         var pad = 12.0;
                         var minX = Math.min(cityBounds.minX, forestZone.minX) - pad;
-                        var maxX = cityBounds.maxX + pad;
-                        var minZ = Math.min(cityBounds.minZ, forestZone.minZ) - pad;
-                        var maxZ = Math.max(cityBounds.maxZ, forestZone.maxZ) + pad;
+                        var maxX = Math.max(cityBounds.maxX, mountainZone.maxX) + pad;
+                        var minZ = Math.min(cityBounds.minZ, forestZone.minZ, mountainZone.minZ) - pad;
+                        var maxZ = Math.max(cityBounds.maxZ, forestZone.maxZ, mountainZone.maxZ) + pad;
                         var cols = Math.ceil((maxX - minX) / cellSize) + 1;
                         var rows = Math.ceil((maxZ - minZ) / cellSize) + 1;
                         var cells = new Array(cols * rows);
@@ -1564,6 +1571,18 @@
                             }
                         }
 
+                        // Mark drivable East Forest Mountain foothills interior as distance 0
+                        var mMinGx = Math.max(0, Math.floor((mountainZone.minX - minX) / cellSize));
+                        var mMaxGx = Math.min(cols - 1, Math.ceil((mountainZone.shoreMaxX - 2.5 - minX) / cellSize));
+                        var mMinGz = Math.max(0, Math.floor((mountainZone.shoreMinZ + 2.5 - minZ) / cellSize));
+                        var mMaxGz = Math.min(rows - 1, Math.ceil((mountainZone.shoreMaxZ - 2.5 - minZ) / cellSize));
+                        for (var mz = mMinGz; mz <= mMaxGz; mz++) {
+                            var mro = mz * cols;
+                            for (var mx = mMinGx; mx <= mMaxGx; mx++) {
+                                dist[mro + mx] = 0;
+                            }
+                        }
+
                         // Also mark building wall footprints as distance 0
                         if (wallGrid && wallGrid.segs) {
                             for (var s = 0; s < wallGrid.segs.length; s++) {
@@ -1767,6 +1786,10 @@
                                         wx >= forestZone.shoreMinX + 1.5 && wx <= forestZone.maxX - 4.0 &&
                                         wz >= forestZone.shoreMinZ + 1.5 && wz <= forestZone.shoreMaxZ - 1.5
                                     );
+                                    var inMountain = (
+                                        wx >= mountainZone.minX + 4.0 && wx <= mountainZone.shoreMaxX - 1.5 &&
+                                        wz >= mountainZone.shoreMinZ + 1.5 && wz <= mountainZone.shoreMaxZ - 1.5
+                                    );
                                     var d = sampleBoundaryDist(wx, wz);
                                     if (inForest) {
                                         var fIdx = (py * size + px) * 4;
@@ -1774,6 +1797,12 @@
                                         pxData[fIdx + 1] = 108;
                                         pxData[fIdx + 2] = 52;
                                         pxData[fIdx + 3] = 255;
+                                    } else if (inMountain) {
+                                        var mIdx = (py * size + px) * 4;
+                                        pxData[mIdx]     = 58;
+                                        pxData[mIdx + 1] = 98;
+                                        pxData[mIdx + 2] = 62;
+                                        pxData[mIdx + 3] = 255;
                                     } else if (d <= MAX_SAND_DIST + 2.0) {
                                         var idx = (py * size + px) * 4;
                                         var isFoam = d > MAX_SAND_DIST;
@@ -1787,7 +1816,7 @@
                             ctx.putImageData(img, 0, 0);
                         }
 
-                        // Draw subtle tree dots on the green forest zone
+                        // Draw subtle tree dots on the green forest zone & mountain ridge triangles on East side
                         if (forestTreeSpots.length > 0) {
                             ctx.fillStyle = "#164622";
                             for (var ti = 0; ti < forestTreeSpots.length; ti++) {
@@ -1796,6 +1825,21 @@
                                 var tmy = (0.5 - (tr.z - cz) / span) * size;
                                 ctx.beginPath();
                                 ctx.arc(tmx, tmy, Math.max(1.1, (tr.r / span) * size * 1.4), 0, Math.PI * 2);
+                                ctx.fill();
+                            }
+                        }
+                        if (mountainPeakSpots.length > 0) {
+                            ctx.fillStyle = "#263829";
+                            for (var mi2 = 0; mi2 < mountainPeakSpots.length; mi2++) {
+                                var pk = mountainPeakSpots[mi2];
+                                var pmx = ((pk.x - cx) / span + 0.5) * size;
+                                var pmy = (0.5 - (pk.z - cz) / span) * size;
+                                var pr = Math.max(3.5, (pk.r / span) * size);
+                                ctx.beginPath();
+                                ctx.moveTo(pmx, pmy - pr);
+                                ctx.lineTo(pmx + pr * 0.9, pmy + pr * 0.75);
+                                ctx.lineTo(pmx - pr * 0.9, pmy + pr * 0.75);
+                                ctx.closePath();
                                 ctx.fill();
                             }
                         }
@@ -2095,17 +2139,19 @@
                     var city4Promise = loadModelWithProgress("city4.glb", "city4");
                     var carPromise   = loadModelWithProgress("carmodel.glb", "car");
                     var forestPromise = loadModelWithProgress("green_forest_web.glb", "forest").catch(function () { progress.forest = 1; updateProgress(); return null; });
+                    var mountainPromise = loadModelWithProgress("forest_mountains_web.glb", "mountain").catch(function () { progress.mountain = 1; updateProgress(); return null; });
                     var beachPromise = loadModelWithProgress("beach_web.glb", "beach").catch(function () { progress.beach = 1; updateProgress(); return null; });
                     var oceanPromise = loadModelWithProgress("ocean_wave_web.glb", "ocean").catch(function () { progress.ocean = 1; updateProgress(); return null; });
 
-                    Promise.all([city2Promise, city3Promise, city4Promise, carPromise, forestPromise, beachPromise, oceanPromise]).then(function (results) {
+                    Promise.all([city2Promise, city3Promise, city4Promise, carPromise, forestPromise, mountainPromise, beachPromise, oceanPromise]).then(function (results) {
                         var city2Result = results[0];
                         var city3Result = results[1];
                         var city4Result = results[2];
                         var carResult   = results[3];
                         var forestResult = results[4];
-                        var beachResult = results[5];
-                        var oceanResult = results[6];
+                        var mountainResult = results[5];
+                        var beachResult = results[6];
+                        var oceanResult = results[7];
 
                         // --- Assemble 3-District Mega City seamlessly on flat sandy earth (road plane at Y = +0.06) ---
                         var STREET_Y = 0.06;
@@ -2145,6 +2191,7 @@
                         var tileDetailMatSet = {
                             "CarTex_1": true,
                             "WheelTex": true,
+                            "930_rim": true,
                             "Street_Assets": true,
                             "firescape": true,
                             "CityGenAC": true,
@@ -2256,7 +2303,7 @@
                                         maxX: bb.maximumWorld.x,
                                         minZ: bb.minimumWorld.z,
                                         maxZ: bb.maximumWorld.z,
-                                        radiusSq: 90 * 90,
+                                        radiusSq: 52 * 52,
                                         visible: true
                                     });
                                 } else if (tileDetailMatSet[matName]) {
@@ -2266,7 +2313,7 @@
                                         maxX: bb.maximumWorld.x,
                                         minZ: bb.minimumWorld.z,
                                         maxZ: bb.maximumWorld.z,
-                                        radiusSq: 145 * 145,
+                                        radiusSq: 78 * 78,
                                         visible: true
                                     });
                                 }
@@ -2482,6 +2529,138 @@
                             forestRoot.freezeWorldMatrix();
                         })();
 
+                        // Place East Forest Mountains (forest_mountains_web.glb) on the opposite East side of city2 & city4
+                        (function setupEastMountains() {
+                            if (!mountainResult) return;
+                            var mtnSrcRoot = mountainResult.meshes[0];
+                            mtnSrcRoot.position.set(0, -600, 0);
+
+                            var eastCityMaxX = Math.max(b2.maxX, b4.maxX); // ~92.4
+                            var mtnJoinX = Math.min(b2.maxX, b4.maxX) - 1.5; // ~85.0 (tucked cleanly under East road curb)
+                            var mtnSrcMeshes = [];
+
+                            mountainResult.meshes.forEach(function (m) {
+                                if (!m.getTotalVertices || m.getTotalVertices() === 0) return;
+                                m.isPickable = false;
+                                m.receiveShadows = false;
+                                var mat = m.material;
+                                if (mat) {
+                                    var mn = mat.name || "";
+                                    if (typeof mat.metallic === "number") mat.metallic = 0.0;
+                                    mat.backFaceCulling = false;
+                                    if (mn.indexOf("a37081") === 0 || mn === "Material.003") {
+                                        mat.roughness = 0.92;
+                                        mat.environmentIntensity = 0.62;
+                                        mat.albedoColor = new BABYLON.Color3(1.0, 1.05, 0.94);
+                                    } else {
+                                        mat.transparencyMode = BABYLON.Material.MATERIAL_ALPHATEST;
+                                        mat.needDepthPrePass = false;
+                                        mat.useAlphaFromAlbedoTexture = true;
+                                        mat.roughness = 0.84;
+                                        mat.environmentIntensity = 0.72;
+                                        mat.albedoColor = new BABYLON.Color3(1.12, 1.18, 1.02);
+                                    }
+                                }
+                                m.refreshBoundingInfo(true);
+                                mtnSrcMeshes.push(m);
+                            });
+
+                            if (mtnSrcMeshes.length === 0) return;
+
+                            // Build 2 staggered scenic mountain rows: lower front foothills hugging East road + tall outer peaks!
+                            // rotY = -Math.PI/2 turns local +Z (grassy valley) toward -X (city) & local -Z (peaks) toward +X (ocean)
+                            var mtnPlacements = [
+                                { x: 141.0, z: -64.0,  y: -0.05, scale: 2.75, rotY: -Math.PI / 2, isBack: false },
+                                { x: 141.0, z: 4.0,    y: -0.05, scale: 2.75, rotY: -Math.PI / 2, isBack: false },
+                                { x: 141.0, z: 72.0,   y: -0.05, scale: 2.75, rotY: -Math.PI / 2, isBack: false },
+                                { x: 186.0, z: -42.0,  y: 0.40,  scale: 3.15, rotY: -Math.PI / 2 + 0.08, isBack: true },
+                                { x: 186.0, z: 46.0,   y: 0.40,  scale: 3.15, rotY: -Math.PI / 2 - 0.08, isBack: true }
+                            ];
+
+                            // Prepare seamless mountain base skirt & solid terrain heightGrid + steep-slope colliders
+                            var baseMat = new BABYLON.StandardMaterial("mtnBaseSkirtMat", scene);
+                            baseMat.diffuseColor = new BABYLON.Color3(0.24, 0.34, 0.19);
+                            baseMat.specularColor = new BABYLON.Color3(0.02, 0.02, 0.02);
+                            baseMat.freeze();
+
+                            var mtnBase = BABYLON.MeshBuilder.CreateGround("mtnBaseSkirt", {
+                                width: mountainZone.shoreMaxX - mtnJoinX + 1.0,
+                                height: mountainZone.shoreMaxZ - mountainZone.shoreMinZ + 1.0,
+                                subdivisions: 1
+                            }, scene);
+                            mtnBase.position.set((mtnJoinX + mountainZone.shoreMaxX) * 0.5, 0.035, (mountainZone.shoreMinZ + mountainZone.shoreMaxZ) * 0.5);
+                            mtnBase.material = baseMat;
+                            mtnBase.isPickable = false;
+                            mtnBase.receiveShadows = false;
+                            mtnBase.freezeWorldMatrix();
+                            mtnBase.doNotSyncBoundingInfo = true;
+                            mtnBase.computeWorldMatrix(true);
+                            var bPos = mtnBase.getVerticesData(BABYLON.VertexBuffer.PositionKind);
+                            var bIdx = mtnBase.getIndices();
+                            if (bPos && bIdx) {
+                                stampSolidSandIntoHeightGrid(bPos, bIdx, [mtnBase.getWorldMatrix()], -0.1, -1.0, true);
+                            }
+
+                            mtnPlacements.forEach(function (pl, pIdx) {
+                                var root = new BABYLON.TransformNode("eastMtnTile_" + pIdx, scene);
+                                root.position.set(pl.x, pl.y, pl.z);
+                                root.rotation.y = pl.rotY;
+                                root.scaling.setAll(pl.scale);
+                                root.computeWorldMatrix(true);
+
+                                mountainPeakSpots.push({ x: pl.x + (pl.isBack ? 6 : 2), z: pl.z, r: pl.isBack ? 11 : 8 });
+
+                                for (var i = 0; i < mtnSrcMeshes.length; i++) {
+                                    var src = mtnSrcMeshes[i];
+                                    var inst = src.createInstance("eastMtnInst_" + pIdx + "_" + i);
+                                    inst.parent = root;
+                                    inst.isPickable = false;
+                                    inst.doNotSyncBoundingInfo = true;
+                                    inst.computeWorldMatrix(true);
+                                    inst.freezeWorldMatrix();
+
+                                    var matN = src.material ? (src.material.name || "") : "";
+                                    var isTerrain = (matN.indexOf("a37081") === 0);
+                                    if (isTerrain) {
+                                        var tPos = src.getVerticesData(BABYLON.VertexBuffer.PositionKind);
+                                        var tIdx = src.getIndices();
+                                        if (tPos && tIdx) {
+                                            // Clamp terrain vertices inside mountain peninsula & stamp solid hills into heightGrid
+                                            stampSolidSandIntoHeightGrid(tPos, tIdx, [inst.getWorldMatrix()], 0.02, -1.0, true);
+                                        }
+                                    }
+
+                                    var bb = inst.getBoundingInfo().boundingBox;
+                                    chunkItems.push({
+                                        mesh: inst,
+                                        minX: bb.minimumWorld.x,
+                                        maxX: bb.maximumWorld.x,
+                                        minZ: bb.minimumWorld.z,
+                                        maxZ: bb.maximumWorld.z,
+                                        radiusSq: (isTerrain ? 210 : 145) * (isTerrain ? 210 : 145),
+                                        visible: true
+                                    });
+                                }
+                                root.freezeWorldMatrix();
+                            });
+
+                            // Keep car from climbing vertical steep rock walls inside East Mountains (> 2.2m above road)
+                            if (heightGrid) {
+                                var gx0 = Math.max(1, Math.floor((eastCityMaxX - 1 - heightGrid.minX) / heightGrid.cellSize));
+                                var gx1 = Math.min(heightGrid.cols - 2, Math.ceil((mountainZone.shoreMaxX - heightGrid.minX) / heightGrid.cellSize));
+                                var gz0 = Math.max(1, Math.floor((mountainZone.shoreMinZ - heightGrid.minZ) / heightGrid.cellSize));
+                                var gz1 = Math.min(heightGrid.rows - 2, Math.ceil((mountainZone.shoreMaxZ - heightGrid.minZ) / heightGrid.cellSize));
+                                for (var gz = gz0; gz <= gz1; gz += 3) {
+                                    for (var gx = gx0; gx <= gx1; gx += 3) {
+                                        var h = heightGrid.data[gz * heightGrid.cols + gx];
+                                        if (h > 2.6) {
+                                            addObstacleCircleToWallGrid(heightGrid.minX + gx * heightGrid.cellSize, heightGrid.minZ + gz * heightGrid.cellSize, 1.25, -0.5, 5.0);
+                                        }
+                                    }
+                                }
+                            }
+                        })();
+
                         totalChunkMeshes = chunkItems.length;
                         buildCityBoundary();
                         buildCityMinimap(roadMeshes, sidewalkMeshes, grassMeshes);
@@ -2646,8 +2825,11 @@
                             for (var ki = 0; ki < keys.length; ki++) {
                                 var list = buckets[keys[ki]];
                                 var buf = new Float32Array(list.length * 16);
+                                var cxSum = 0, czSum = 0;
                                 for (var j = 0; j < list.length; j++) {
                                     buf.set(list[j].m, j * 16);
+                                    cxSum += list[j].m[12];
+                                    czSum += list[j].m[14];
                                 }
                                 var cMesh = templateMesh.clone(prefix + "_cluster_" + keys[ki], null, true);
                                 cMesh.makeGeometryUnique();
@@ -2656,27 +2838,32 @@
                                 cMesh.receiveShadows = false;
                                 cMesh.thinInstanceSetBuffer("matrix", buf, 16, true);
                                 cMesh.thinInstanceRefreshBoundingInfo(true);
-                                clusters.push({ mesh: cMesh, phase: ki * bobPhaseStep, baseY: cMesh.position.y });
+                                clusters.push({ mesh: cMesh, phase: ki * bobPhaseStep, baseY: cMesh.position.y, cx: cxSum / list.length, cz: czSum / list.length });
                             }
                             return clusters;
                         }
 
-                        // Build small natural beach perimeter & 2,500+ ocean_wave tiles synchronously now that GLBs are loaded
+                        // Build small natural beach perimeter & lightweight ocean_wave tiles synchronously now that GLBs are loaded
                         (function setupCoastAndOcean(bounds) {
                             var oceanClusters = [];
                             var waveAnimTime = 0;
                             scene.onBeforeRenderObservable.add(function () {
                                 if (oceanClusters.length === 0) return;
                                 waveAnimTime += engine.getDeltaTime() * 0.0014;
+                                var camPos = camera.position;
                                 for (var i = 0; i < oceanClusters.length; i++) {
                                     var c = oceanClusters[i];
-                                    c.mesh.position.y = c.baseY + Math.sin(waveAnimTime + c.phase) * 0.04;
+                                    var dx = c.cx - camPos.x;
+                                    var dz = c.cz - camPos.z;
+                                    if (dx * dx + dz * dz < 230 * 230) {
+                                        c.mesh.position.y = c.baseY + Math.sin(waveAnimTime + c.phase) * 0.04;
+                                    }
                                 }
                             });
 
-                            // 1) Build small natural coastal beach tiles (beach.glb) hugging ALL outer road edges
+                            // 1) Build small natural coastal beach tiles (beach.glb) hugging ALL outer road edges (14x18 = 8.3x fewer tris!)
                             if (beachResult) {
-                                    var beachData = buildUVResampledMesh(beachResult.meshes, 42, 46, 0.56, 1.0, "beachCoastTemplate", true);
+                                    var beachData = buildUVResampledMesh(beachResult.meshes, 14, 18, 0.56, 1.0, "beachCoastTemplate", true);
 
                                     // Clean beach PBR material: remove dark clearcoat/occlusion artifacts so sand is warm & bright
                                     var bMat = beachData.mesh.material;
@@ -2740,12 +2927,21 @@
                                     }
 
                                     var bStep = 11.5; // tight overlap of proportional 19.8m natural beach tiles
-                                    // True outer edges of city3 (NW), city2 (NE), city4 (S) + outer edges of West Forest Peninsula
-                                    addShoreLine(b3.minX, b3.maxZ, b3.maxX, b3.maxZ, 0, bStep);             // city3 North
-                                    addShoreLine(b2.minX, b2.maxZ, b2.maxX, b2.maxZ, 0, bStep);             // city2 North
-                                    addShoreLine(b2.maxX, b2.minZ, b2.maxX, b2.maxZ, Math.PI / 2, bStep);   // city2 East
-                                    addShoreLine(b4.maxX, b4.minZ, b4.maxX, b4.maxZ, Math.PI / 2, bStep);   // city4 East
+                                    // True outer edges of city3 (NW), city2 (NE), city4 (S) + West Forest + East Mountain peninsulas
+                                    addShoreLine(b3.minX, b3.maxZ, b2.maxX, b3.maxZ, 0, bStep);             // North edge (city3 + city2)
                                     addShoreLine(b4.minX, b4.minZ, b4.maxX, b4.minZ, Math.PI, bStep);       // city4 South
+
+                                    if (mountainResult) {
+                                        // Wrap beach around North, East & South of East Forest Mountains peninsula
+                                        addShoreLine(b2.maxX, mountainZone.shoreMaxZ + 15.0, b2.maxX, b2.maxZ, Math.PI / 2, bStep); // city2 East above mtns
+                                        addShoreLine(b4.maxX, b4.minZ, b4.maxX, mountainZone.shoreMinZ - 15.0, Math.PI / 2, bStep); // city4 East below mtns
+                                        addShoreLine(b2.maxX - 1.5, mountainZone.shoreMaxZ, mountainZone.shoreMaxX, mountainZone.shoreMaxZ, 0, bStep); // mtn North
+                                        addShoreLine(mountainZone.shoreMaxX, mountainZone.shoreMinZ, mountainZone.shoreMaxX, mountainZone.shoreMaxZ, Math.PI / 2, bStep); // mtn East
+                                        addShoreLine(b4.maxX - 1.5, mountainZone.shoreMinZ, mountainZone.shoreMaxX, mountainZone.shoreMinZ, Math.PI, bStep); // mtn South
+                                    } else {
+                                        addShoreLine(b2.maxX, b2.minZ, b2.maxX, b2.maxZ, Math.PI / 2, bStep);   // city2 East
+                                        addShoreLine(b4.maxX, b4.minZ, b4.maxX, b4.maxZ, Math.PI / 2, bStep);   // city4 East
+                                    }
 
                                     if (forestResult) {
                                         // Omit beach between city & forest; wrap beach smoothly around North, West & South of forest peninsula!
@@ -2764,9 +2960,14 @@
                                         { x: b3.minX, z: b3.maxZ, a0: -Math.PI / 2, a1: 0 },
                                         { x: b2.maxX, z: b2.maxZ, a0: 0, a1: Math.PI / 2 },
                                         { x: b4.maxX, z: b4.minZ, a0: Math.PI / 2, a1: Math.PI },
-                                        { x: b4.minX, z: b4.minZ, a0: Math.PI, a1: Math.PI * 1.5 },
-                                        { x: b2.maxX, z: b2.minZ, a0: 0, a1: Math.PI / 2 }
+                                        { x: b4.minX, z: b4.minZ, a0: Math.PI, a1: Math.PI * 1.5 }
                                     ];
+                                    if (mountainResult) {
+                                        corners.push(
+                                            { x: mountainZone.shoreMaxX, z: mountainZone.shoreMaxZ, a0: 0, a1: Math.PI / 2 },
+                                            { x: mountainZone.shoreMaxX, z: mountainZone.shoreMinZ, a0: Math.PI / 2, a1: Math.PI }
+                                        );
+                                    }
                                     if (forestResult) {
                                         corners.push(
                                             { x: forestZone.shoreMinX, z: forestZone.shoreMaxZ, a0: -Math.PI / 2, a1: 0 },
@@ -2789,9 +2990,9 @@
                                     spawnThinClusters(beachData.mesh, beachMatrices, 95, "beachCoast", 0);
                                 }
 
-                                // 2) Build 2,500+ small natural ocean_wave.glb copies surrounding the coastline
+                                // 2) Build 1,300+ lightweight natural ocean_wave.glb copies (10x10 = 11x fewer tris for high FPS!)
                                 if (oceanResult) {
-                                    var oceanData = buildUVResampledMesh(oceanResult.meshes, 25, 25, 0.0, 1.0, "oceanWaveTemplate", false);
+                                    var oceanData = buildUVResampledMesh(oceanResult.meshes, 10, 10, 0.0, 1.0, "oceanWaveTemplate", false);
 
                                     // Center wave height around Y = 0 so scaling & water level alignment are exact
                                     var posArr = oceanData.positions;
@@ -2823,13 +3024,13 @@
                                         if (m !== oceanData.mesh) m.dispose();
                                     });
 
-                                    // Small natural ocean wave size (~15m x 15m per tile, ~0.45m wave height) -> ~2,500+ tiles!
-                                    var oScaleXZ = 0.074;
-                                    var oScaleY  = 0.052;
+                                    // Small natural ocean wave size (~20m x 20m per tile, ~0.48m wave height) -> ~1,400 tiles at 10% tris!
+                                    var oScaleXZ = 0.098;
+                                    var oScaleY  = 0.055;
                                     var oceanSurfaceY = -0.34; // sits cleanly where beach.glb foam meets the sea
-                                    var oStep = 13.8;          // slight overlap with random 90-deg rotation for seamless organic sea
-                                    var outerPad = 240;
-                                    var dryBeachPad = 12.2;    // waves tuck smoothly under sloping beach shore with zero dark gaps
+                                    var oStep = 18.2;          // slight overlap with random 90-deg rotation for seamless organic sea
+                                    var outerPad = 215;
+                                    var dryBeachPad = 14.2;    // waves tuck smoothly under sloping beach shore with zero dark gaps
 
                                     var oceanMatrices = [];
                                     var seed = 42;
@@ -2853,11 +3054,18 @@
                                                 return true;
                                             }
                                         }
+                                        if (mountainResult) {
+                                            if (wx > mountainZone.minX - dryBeachPad && wx < mountainZone.shoreMaxX + dryBeachPad &&
+                                                wz > mountainZone.shoreMinZ - dryBeachPad && wz < mountainZone.shoreMaxZ + dryBeachPad) {
+                                                return true;
+                                            }
+                                        }
                                         return false;
                                     }
 
                                     var minOx = (forestResult ? Math.min(bounds.minX, forestZone.shoreMinX) : bounds.minX) - outerPad;
-                                    for (var ox = minOx; ox <= bounds.maxX + outerPad; ox += oStep) {
+                                    var maxOx = (mountainResult ? Math.max(bounds.maxX, mountainZone.shoreMaxX) : bounds.maxX) + outerPad;
+                                    for (var ox = minOx; ox <= maxOx; ox += oStep) {
                                         for (var oz = bounds.minZ - outerPad; oz <= bounds.maxZ + outerPad; oz += oStep) {
                                             if (isOverCityOrDryBeach(ox, oz)) continue;
 
@@ -2870,7 +3078,7 @@
                                         }
                                     }
 
-                                    oceanClusters = spawnThinClusters(oceanData.mesh, oceanMatrices, 85, "oceanWave", 0.9);
+                                    oceanClusters = spawnThinClusters(oceanData.mesh, oceanMatrices, 115, "oceanWave", 0.9);
                                 }
                         })(cityBounds);
 
