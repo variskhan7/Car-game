@@ -731,13 +731,13 @@
                 ground.freezeWorldMatrix();
                 ground.doNotSyncBoundingInfo = true;
 
-                // Deep coastal ocean seabed plane underneath waves so no black void can ever bleed through
+                // Deep coastal ocean seabed plane underneath waves covering city + West forest peninsula
                 var oceanFloor = BABYLON.MeshBuilder.CreateGround("oceanSeabedFloor", {
-                    width: 1600,
-                    height: 1600,
+                    width: 2400,
+                    height: 2400,
                     subdivisions: 1
                 }, scene);
-                oceanFloor.position.set(-31, -2.5, -5);
+                oceanFloor.position.set(-140, -2.5, -5);
                 oceanFloor.isPickable = false;
                 oceanFloor.receiveShadows = false;
                 var floorMat = new BABYLON.StandardMaterial("oceanSeabedMat", scene);
@@ -755,7 +755,7 @@
             function createSky(scene, sunDir) {
                 var skyDome = BABYLON.MeshBuilder.CreateSphere("skyDome", {
                     segments: 24,
-                    diameter: 1600,
+                    diameter: 2400,
                     sideOrientation: BABYLON.Mesh.BACKSIDE
                 }, scene);
                 skyDome.infiniteDistance = true;
@@ -819,7 +819,7 @@
                 camera.attachControl(canvas, true);
                 camera.fov = 0.9;
                 camera.minZ = 0.8;
-                camera.maxZ = 950;
+                camera.maxZ = 1250;
                 camera.lowerBetaLimit = BABYLON.Tools.ToRadians(35);
                 camera.upperBetaLimit = BABYLON.Tools.ToRadians(85);
                 camera.lowerRadiusLimit = 5.0;
@@ -1030,21 +1030,22 @@
                         });
                     })();
 
-                    // Track combined download progress for city2, city3, city4, beach_web, ocean_wave_web + carmodel.glb
-                    var progress = { city2: 0, city3: 0, city4: 0, car: 0, beach: 0, ocean: 0 };
+                    // Track combined download progress for city2, city3, city4, green_forest_web, beach_web, ocean_wave_web + carmodel.glb
+                    var progress = { city2: 0, city3: 0, city4: 0, car: 0, forest: 0, beach: 0, ocean: 0 };
                     function updateProgress() {
                         var totalPct = Math.round((
-                            progress.city2 * 0.20 +
-                            progress.city3 * 0.27 +
-                            progress.city4 * 0.36 +
-                            progress.car * 0.15 +
+                            progress.city2 * 0.18 +
+                            progress.city3 * 0.24 +
+                            progress.city4 * 0.31 +
+                            progress.car * 0.13 +
+                            progress.forest * 0.12 +
                             progress.beach * 0.01 +
                             progress.ocean * 0.01
                         ) * 100);
                         loadingBar.style.width = Math.min(100, totalPct) + "%";
                         loadingText.textContent =
                             "Cities: " + Math.round(((progress.city2 + progress.city3 + progress.city4) / 3) * 100) + "%  •  " +
-                            "Beach & Ocean: " + Math.round(((progress.beach + progress.ocean) / 2) * 100) + "%  •  " +
+                            "Forest & Coast: " + Math.round(((progress.forest + progress.beach + progress.ocean) / 3) * 100) + "%  •  " +
                             "Car: " + Math.round(progress.car * 100) + "%";
                     }
 
@@ -1055,10 +1056,12 @@
                     var activeMeshCount = 0;
                     var totalChunkMeshes = 0;
                     var cityBounds = { minX: -160, maxX: 110, minZ: -180, maxZ: 170, maxY: 85 };
+                    var forestZone = { minX: -368, maxX: -147.5, minZ: -110.5, maxZ: 110.5, centerX: -258.0, centerZ: 0.0, scale: 0.85, yOffset: -0.18, shoreMinZ: -110.0, shoreMaxZ: 110.0, shoreMinX: -367.5 };
+                    var forestTreeSpots = [];
 
-                    var heightGrid = null;   // Float32Array baked once from all 3 cities' driveable meshes
-                    var wallGrid = null;     // Spatial hash of ground-floor building, tree & parked-car walls
-                    var boundaryGrid = null; // 2D distance field from mega-city edge -> invisible sand boundary
+                    var heightGrid = null;   // Float32Array baked once from all 3 cities + green forest terrain
+                    var wallGrid = null;     // Spatial hash of ground-floor building, tree trunk & parked-car walls
+                    var boundaryGrid = null; // 2D distance field from city + forest edge -> invisible coastal boundary
 
                     // Merge array of static meshes grouped by material & vertex attribute layout
                     function mergeGroupByMaterial(meshes, label) {
@@ -1101,11 +1104,11 @@
                     var INVALID_HEIGHT = -10.0;
                     function buildCityHeightGrid(surfaceMeshes) {
                         var cellSize = 0.6;
-                        var pad = 42.0; // cover city + outer beach sand & 4 coastal pond bays
-                        var minX = cityBounds.minX - pad;
+                        var pad = 42.0; // cover city + forest peninsula + outer beach sand
+                        var minX = Math.min(cityBounds.minX, forestZone.minX) - pad;
                         var maxX = cityBounds.maxX + pad;
-                        var minZ = cityBounds.minZ - pad;
-                        var maxZ = cityBounds.maxZ + pad;
+                        var minZ = Math.min(cityBounds.minZ, forestZone.minZ) - pad;
+                        var maxZ = Math.max(cityBounds.maxZ, forestZone.maxZ) + pad;
                         var cols = Math.ceil((maxX - minX) / cellSize) + 1;
                         var rows = Math.ceil((maxZ - minZ) / cellSize) + 1;
                         var data = new Float32Array(cols * rows);
@@ -1292,11 +1295,11 @@
                     // Extract all ground-floor building wall triangles into a fast 2D spatial hash (ZERO raycasts!)
                     function buildBuildingWalls(bldgMeshes) {
                         var cellSize = 8.0;
-                        var pad = 4.0;
-                        var minX = cityBounds.minX - pad;
+                        var pad = 12.0;
+                        var minX = Math.min(cityBounds.minX, forestZone.minX) - pad;
                         var maxX = cityBounds.maxX + pad;
-                        var minZ = cityBounds.minZ - pad;
-                        var maxZ = cityBounds.maxZ + pad;
+                        var minZ = Math.min(cityBounds.minZ, forestZone.minZ) - pad;
+                        var maxZ = Math.max(cityBounds.maxZ, forestZone.maxZ) + pad;
                         var cols = Math.ceil((maxX - minX) / cellSize) + 1;
                         var rows = Math.ceil((maxZ - minZ) / cellSize) + 1;
                         var cells = new Array(cols * rows);
@@ -1396,6 +1399,40 @@
                         }
 
                         wallGrid = { minX: minX, minZ: minZ, cellSize: cellSize, cols: cols, rows: rows, cells: cells, segs: segs, stamp: 0 };
+                    }
+
+                    // Register a solid octagonal 2D obstacle (tree trunk, boulder, log) into wallGrid at driving height
+                    function addObstacleCircleToWallGrid(cx, cz, radius, minY, maxY) {
+                        if (!wallGrid) return;
+                        var sides = 8;
+                        for (var s = 0; s < sides; s++) {
+                            var a0 = (s / sides) * Math.PI * 2;
+                            var a1 = ((s + 1) / sides) * Math.PI * 2;
+                            var x1 = cx + Math.cos(a0) * radius;
+                            var z1 = cz + Math.sin(a0) * radius;
+                            var x2 = cx + Math.cos(a1) * radius;
+                            var z2 = cz + Math.sin(a1) * radius;
+                            var dx = x2 - x1;
+                            var dz = z2 - z1;
+                            var segIdx = wallGrid.segs.length;
+                            wallGrid.segs.push({
+                                x1: x1, z1: z1, x2: x2, z2: z2,
+                                dx: dx, dz: dz, lenSq: dx * dx + dz * dz,
+                                minY: minY, maxY: maxY, stamp: 0
+                            });
+                            var gx0 = Math.max(0, Math.floor((Math.min(x1, x2) - 2.0 - wallGrid.minX) / wallGrid.cellSize));
+                            var gx1 = Math.min(wallGrid.cols - 1, Math.floor((Math.max(x1, x2) + 2.0 - wallGrid.minX) / wallGrid.cellSize));
+                            var gz0 = Math.max(0, Math.floor((Math.min(z1, z2) - 2.0 - wallGrid.minZ) / wallGrid.cellSize));
+                            var gz1 = Math.min(wallGrid.rows - 1, Math.floor((Math.max(z1, z2) + 2.0 - wallGrid.minZ) / wallGrid.cellSize));
+                            for (var gz = gz0; gz <= gz1; gz++) {
+                                var ro = gz * wallGrid.cols;
+                                for (var gx = gx0; gx <= gx1; gx++) {
+                                    var ci = ro + gx;
+                                    if (!wallGrid.cells[ci]) wallGrid.cells[ci] = [];
+                                    wallGrid.cells[ci].push(segIdx);
+                                }
+                            }
+                        }
                     }
 
                     // 3-circle car capsule vs building walls with smooth wall-sliding & anti-tunneling sub-steps
@@ -1512,6 +1549,18 @@
                                 if (heightGrid.data[srcRow + gx] >= 0) {
                                     dist[dstRow + gx] = 0;
                                 }
+                            }
+                        }
+
+                        // Mark drivable West Forest interior as distance 0 so car drives freely across the forest up to its beach
+                        var fMinGx = Math.max(0, Math.floor((forestZone.shoreMinX + 2.5 - minX) / cellSize));
+                        var fMaxGx = Math.min(cols - 1, Math.ceil((forestZone.maxX - minX) / cellSize));
+                        var fMinGz = Math.max(0, Math.floor((forestZone.shoreMinZ + 2.5 - minZ) / cellSize));
+                        var fMaxGz = Math.min(rows - 1, Math.ceil((forestZone.shoreMaxZ - 2.5 - minZ) / cellSize));
+                        for (var fz = fMinGz; fz <= fMaxGz; fz++) {
+                            var fro = fz * cols;
+                            for (var fx = fMinGx; fx <= fMaxGx; fx++) {
+                                dist[fro + fx] = 0;
                             }
                         }
 
@@ -1706,7 +1755,7 @@
                         ctx.fillStyle = "#0b4f6c";
                         ctx.fillRect(0, 0, size, size);
 
-                        // Shade golden beach sand zone (inside coastal shoreline boundary)
+                        // Shade golden beach sand zone + lush green forest zone inside coastal shoreline boundary
                         if (boundaryGrid) {
                             var img = ctx.getImageData(0, 0, size, size);
                             var pxData = img.data;
@@ -1714,8 +1763,18 @@
                                 var wz = cz + (0.5 - py / size) * span;
                                 for (var px = 0; px < size; px++) {
                                     var wx = cx + (px / size - 0.5) * span;
+                                    var inForest = (
+                                        wx >= forestZone.shoreMinX + 1.5 && wx <= forestZone.maxX - 4.0 &&
+                                        wz >= forestZone.shoreMinZ + 1.5 && wz <= forestZone.shoreMaxZ - 1.5
+                                    );
                                     var d = sampleBoundaryDist(wx, wz);
-                                    if (d <= MAX_SAND_DIST + 2.0) {
+                                    if (inForest) {
+                                        var fIdx = (py * size + px) * 4;
+                                        pxData[fIdx]     = 42;
+                                        pxData[fIdx + 1] = 108;
+                                        pxData[fIdx + 2] = 52;
+                                        pxData[fIdx + 3] = 255;
+                                    } else if (d <= MAX_SAND_DIST + 2.0) {
                                         var idx = (py * size + px) * 4;
                                         var isFoam = d > MAX_SAND_DIST;
                                         pxData[idx]     = isFoam ? 205 : 212;
@@ -1726,6 +1785,19 @@
                                 }
                             }
                             ctx.putImageData(img, 0, 0);
+                        }
+
+                        // Draw subtle tree dots on the green forest zone
+                        if (forestTreeSpots.length > 0) {
+                            ctx.fillStyle = "#164622";
+                            for (var ti = 0; ti < forestTreeSpots.length; ti++) {
+                                var tr = forestTreeSpots[ti];
+                                var tmx = ((tr.x - cx) / span + 0.5) * size;
+                                var tmy = (0.5 - (tr.z - cz) / span) * size;
+                                ctx.beginPath();
+                                ctx.arc(tmx, tmy, Math.max(1.1, (tr.r / span) * size * 1.4), 0, Math.PI * 2);
+                                ctx.fill();
+                            }
                         }
 
                         // Streets -> Sidewalks -> Grass parks
@@ -2022,16 +2094,18 @@
                     var city3Promise = loadModelWithProgress("city3.glb", "city3");
                     var city4Promise = loadModelWithProgress("city4.glb", "city4");
                     var carPromise   = loadModelWithProgress("carmodel.glb", "car");
+                    var forestPromise = loadModelWithProgress("green_forest_web.glb", "forest").catch(function () { progress.forest = 1; updateProgress(); return null; });
                     var beachPromise = loadModelWithProgress("beach_web.glb", "beach").catch(function () { progress.beach = 1; updateProgress(); return null; });
                     var oceanPromise = loadModelWithProgress("ocean_wave_web.glb", "ocean").catch(function () { progress.ocean = 1; updateProgress(); return null; });
 
-                    Promise.all([city2Promise, city3Promise, city4Promise, carPromise, beachPromise, oceanPromise]).then(function (results) {
+                    Promise.all([city2Promise, city3Promise, city4Promise, carPromise, forestPromise, beachPromise, oceanPromise]).then(function (results) {
                         var city2Result = results[0];
                         var city3Result = results[1];
                         var city4Result = results[2];
                         var carResult   = results[3];
-                        var beachResult = results[4];
-                        var oceanResult = results[5];
+                        var forestResult = results[4];
+                        var beachResult = results[5];
+                        var oceanResult = results[6];
 
                         // --- Assemble 3-District Mega City seamlessly on flat sandy earth (road plane at Y = +0.06) ---
                         var STREET_Y = 0.06;
@@ -2223,12 +2297,192 @@
                             maxZ: cMaxZ,
                             maxY: cMaxY
                         };
-                        totalChunkMeshes = chunkItems.length;
 
-                        // Bake heightmap, wall collision grid, invisible sand boundary, road spawn & minimap
-                        loadingText.textContent = "Building mega-city map & roads...";
+                        // Bake heightmap, wall collision grid, invisible sand+forest boundary & road spawn
+                        loadingText.textContent = "Building mega-city map, forest & roads...";
                         buildCityHeightGrid(driveableMeshes);
                         buildBuildingWalls(obstacleMeshes);
+
+                        // Place Green Forest (green_forest_web.glb) immediately West of city3 & city4 with solid terrain + trunk colliders
+                        (function setupGreenForest() {
+                            if (!forestResult) return;
+                            var forestRoot = new BABYLON.TransformNode("greenForestRoot", scene);
+                            var fRootSrc = forestResult.meshes[0];
+                            fRootSrc.parent = forestRoot;
+                            forestRoot.position.set(forestZone.centerX, forestZone.yOffset, forestZone.centerZ);
+                            forestRoot.scaling.setAll(forestZone.scale);
+                            forestRoot.computeWorldMatrix(true);
+
+                            var roadClearX = Math.min(b3.minX, b4.minX) - 3.5; // keep trees/rocks clear of West city road
+                            var gatewayX = roadClearX - 20.0;                  // wide clear forest entry off Grand Central Ave (Z~0)
+
+                            var forestGroundMeshes = [];
+                            var forestGroundMatrices = [];
+                            var treeColliderSeen = {};
+
+                            // Brighten & clean forest PBR materials (original GLB multiplies textures by dark 0.17..0.49 factors)
+                            var matTouched = {};
+                            forestResult.meshes.forEach(function (m) {
+                                if (!m.material || matTouched[m.material.uniqueId]) return;
+                                matTouched[m.material.uniqueId] = true;
+                                var mat = m.material;
+                                var mName = mat.name || "";
+                                if (typeof mat.metallic === "number") mat.metallic = 0.0;
+                                if (mName === "ground") {
+                                    mat.albedoColor = new BABYLON.Color3(0.95, 1.04, 0.86);
+                                    mat.environmentIntensity = 0.72;
+                                    mat.roughness = 0.94;
+                                } else if (mName.indexOf("FS_leaves") === 0) {
+                                    mat.albedoColor = new BABYLON.Color3(1.15, 1.25, 1.02);
+                                    mat.environmentIntensity = 0.75;
+                                    mat.transparencyMode = BABYLON.Material.MATERIAL_ALPHATEST;
+                                    mat.needDepthPrePass = false;
+                                    mat.useAlphaFromAlbedoTexture = true;
+                                    if (typeof mat.roughness === "number") mat.roughness = 0.82;
+                                } else if (mName.indexOf("grass_") === 0) {
+                                    mat.albedoColor = new BABYLON.Color3(1.12, 1.22, 0.95);
+                                    mat.environmentIntensity = 0.75;
+                                    mat.transparencyMode = BABYLON.Material.MATERIAL_ALPHATEST;
+                                    mat.needDepthPrePass = false;
+                                    mat.useAlphaFromAlbedoTexture = true;
+                                    if (typeof mat.roughness === "number") mat.roughness = 0.85;
+                                } else if (mName.indexOf("FS_branches") === 0 || mName === "material") {
+                                    mat.albedoColor = new BABYLON.Color3(0.72, 0.62, 0.52);
+                                    mat.environmentIntensity = 0.58;
+                                    if (typeof mat.roughness === "number") mat.roughness = 0.88;
+                                } else {
+                                    mat.albedoColor = new BABYLON.Color3(0.92, 0.92, 0.88);
+                                    mat.environmentIntensity = 0.62;
+                                    if (typeof mat.roughness === "number") mat.roughness = Math.max(mat.roughness || 0.75, 0.78);
+                                }
+                            });
+
+                            forestResult.meshes.forEach(function (m) {
+                                m.computeWorldMatrix(true);
+                                if (!m.getTotalVertices || m.getTotalVertices() === 0) return;
+
+                                var matName = m.material ? (m.material.name || "") : "";
+                                var isGround = (matName === "ground");
+                                var isGrass = (matName === "grass_fine" || matName === "grass_lush");
+                                var isLeaf = (matName.indexOf("FS_leaves") === 0);
+                                var isBark = (matName.indexOf("FS_branches") === 0);
+                                var isRockOrLog = (matName === "rock" || matName === "material");
+
+                                m.isPickable = false;
+                                m.receiveShadows = false;
+
+                                // Taper forest_ground edges cleanly so East edge sits flush at city road height & outer rim tucks under sand
+                                if (isGround) {
+                                    var pos = m.getVerticesData(BABYLON.VertexBuffer.PositionKind);
+                                    if (pos) {
+                                        var updated = new Float32Array(pos);
+                                        for (var vi = 0; vi < updated.length; vi += 3) {
+                                            var lx = updated[vi];
+                                            var ly = updated[vi + 1];
+                                            var lz = updated[vi + 2];
+                                            var wx = forestZone.centerX + lx * forestZone.scale;
+                                            var wy = forestZone.yOffset + ly * forestZone.scale;
+                                            var wz = forestZone.centerZ + lz * forestZone.scale;
+
+                                            // Smoothly flatten East junction toward road height (0.04m) and dip slightly under road edge (-0.04m)
+                                            if (wx > roadClearX - 10.0) {
+                                                var tRoad = BABYLON.Scalar.Clamp((wx - (roadClearX - 10.0)) / 10.0, 0, 1);
+                                                var roadTargetY = wx > b3.minX + 1.5 ? -0.04 : 0.045;
+                                                wy = wy * (1 - tRoad) + roadTargetY * tRoad;
+                                            }
+                                            // Smoothly tuck outer N/W/S rim beneath coastal beach sand
+                                            var dWest = wx - forestZone.shoreMinX;
+                                            var dNorth = forestZone.shoreMaxZ - wz;
+                                            var dSouth = wz - forestZone.shoreMinZ;
+                                            var minCoastDist = Math.min(dWest, dNorth, dSouth);
+                                            if (minCoastDist < 5.5) {
+                                                var tRim = BABYLON.Scalar.Clamp((5.5 - minCoastDist) / 6.5, 0, 1);
+                                                wy = wy * (1 - tRim) + (-0.28) * tRim;
+                                            }
+                                            updated[vi + 1] = (wy - forestZone.yOffset) / forestZone.scale;
+                                        }
+                                        m.updateVerticesData(BABYLON.VertexBuffer.PositionKind, updated, false);
+                                        m.refreshBoundingInfo(true);
+                                    }
+                                    m.freezeWorldMatrix();
+                                    m.doNotSyncBoundingInfo = true;
+                                    forestGroundMeshes.push(m);
+                                    forestGroundMatrices.push(m.getWorldMatrix());
+                                    return;
+                                }
+
+                                var hasInstances = !!(m.instances && m.instances.length > 0);
+                                m.refreshBoundingInfo(true);
+                                var bb = m.getBoundingInfo().boundingBox;
+                                var cx = (bb.minimumWorld.x + bb.maximumWorld.x) * 0.5;
+                                var cz = (bb.minimumWorld.z + bb.maximumWorld.z) * 0.5;
+
+                                // Never spawn trees/rocks/logs on top of city streets or blocking the Grand Central West entrance
+                                if (!isGrass) {
+                                    var onCity = (cx > roadClearX) || (bb.maximumWorld.x > roadClearX + 1.5);
+                                    var inGateway = (cx > gatewayX && Math.abs(cz) < 9.0);
+                                    var beyondCoast = (cx < forestZone.shoreMinX + 2.0 || cz < forestZone.shoreMinZ + 2.0 || cz > forestZone.shoreMaxZ - 2.0);
+                                    if (onCity || inGateway || beyondCoast) {
+                                        if (hasInstances) {
+                                            // Keep source mesh enabled so its InstancedMesh clones remain visible; hide source underground
+                                            m.scaling.setAll(0.0001);
+                                            m.position.y = -500;
+                                            m.freezeWorldMatrix();
+                                        } else {
+                                            m.setEnabled(false);
+                                            m.isVisible = false;
+                                        }
+                                        return;
+                                    }
+                                }
+
+                                m.freezeWorldMatrix();
+                                m.doNotSyncBoundingInfo = true;
+
+                                // Add trunk/rock/log colliders at car height (0..2.2m) so car drives under leaves & bounces off trunks
+                                if (isBark) {
+                                    var colR = (m.name.indexOf("pine") !== -1) ? 0.42 : 0.65;
+                                    var tKey = Math.round(cx * 2) + "_" + Math.round(cz * 2);
+                                    if (!treeColliderSeen[tKey]) {
+                                        treeColliderSeen[tKey] = true;
+                                        addObstacleCircleToWallGrid(cx, cz, colR, -0.5, 4.0);
+                                        forestTreeSpots.push({ x: cx, z: cz, r: colR });
+                                    }
+                                } else if (isRockOrLog) {
+                                    var ext = Math.max(bb.maximumWorld.x - bb.minimumWorld.x, bb.maximumWorld.z - bb.minimumWorld.z) * 0.42;
+                                    if (ext >= 0.45) {
+                                        addObstacleCircleToWallGrid(cx, cz, Math.min(2.2, ext), bb.minimumWorld.y - 0.5, bb.maximumWorld.y + 0.5);
+                                    }
+                                }
+
+                                // Distance-cull heavy grass & distant trees for smooth mobile FPS (never cull source meshes with instances!)
+                                if (!hasInstances) {
+                                    var cullR = isGrass ? 72 : (isLeaf ? 95 : 110);
+                                    chunkItems.push({
+                                        mesh: m,
+                                        minX: bb.minimumWorld.x,
+                                        maxX: bb.maximumWorld.x,
+                                        minZ: bb.minimumWorld.z,
+                                        maxZ: bb.maximumWorld.z,
+                                        radiusSq: cullR * cullR,
+                                        visible: true
+                                    });
+                                }
+                            });
+
+                            // Stamp solid forest terrain triangles into heightGrid so the car drives cleanly on hills without sinking
+                            for (var gi = 0; gi < forestGroundMeshes.length; gi++) {
+                                var gm = forestGroundMeshes[gi];
+                                var gPos = gm.getVerticesData(BABYLON.VertexBuffer.PositionKind);
+                                var gIdx = gm.getIndices();
+                                if (gPos && gIdx) {
+                                    stampSolidSandIntoHeightGrid(gPos, gIdx, [gm.getWorldMatrix()], -0.35, -2.0, true);
+                                }
+                            }
+                            forestRoot.freezeWorldMatrix();
+                        })();
+
+                        totalChunkMeshes = chunkItems.length;
                         buildCityBoundary();
                         buildCityMinimap(roadMeshes, sidewalkMeshes, grassMeshes);
                         spawnState = findRoadSpawn();
@@ -2486,24 +2740,41 @@
                                     }
 
                                     var bStep = 11.5; // tight overlap of proportional 19.8m natural beach tiles
-                                    // True outer edges of city3 (NW), city2 (NE), city4 (S)
+                                    // True outer edges of city3 (NW), city2 (NE), city4 (S) + outer edges of West Forest Peninsula
                                     addShoreLine(b3.minX, b3.maxZ, b3.maxX, b3.maxZ, 0, bStep);             // city3 North
                                     addShoreLine(b2.minX, b2.maxZ, b2.maxX, b2.maxZ, 0, bStep);             // city2 North
                                     addShoreLine(b2.maxX, b2.minZ, b2.maxX, b2.maxZ, Math.PI / 2, bStep);   // city2 East
                                     addShoreLine(b4.maxX, b4.minZ, b4.maxX, b4.maxZ, Math.PI / 2, bStep);   // city4 East
                                     addShoreLine(b4.minX, b4.minZ, b4.maxX, b4.minZ, Math.PI, bStep);       // city4 South
-                                    addShoreLine(b4.minX, b4.minZ, b4.minX, b4.maxZ, -Math.PI / 2, bStep);  // city4 West
-                                    addShoreLine(b3.minX, b3.minZ, b3.minX, b3.maxZ, -Math.PI / 2, bStep);  // city3 West
 
-                                    // Rounded beach corners so no gap opens at 90-degree road intersections
+                                    if (forestResult) {
+                                        // Omit beach between city & forest; wrap beach smoothly around North, West & South of forest peninsula!
+                                        addShoreLine(b4.minX, b4.minZ, b4.minX, forestZone.shoreMinZ - 15.0, -Math.PI / 2, bStep); // city4 West below forest
+                                        addShoreLine(b3.minX, forestZone.shoreMaxZ + 15.0, b3.minX, b3.maxZ, -Math.PI / 2, bStep); // city3 West above forest
+                                        addShoreLine(forestZone.shoreMinX, forestZone.shoreMaxZ, b3.minX - 1.5, forestZone.shoreMaxZ, 0, bStep); // forest North
+                                        addShoreLine(forestZone.shoreMinX, forestZone.shoreMinZ, forestZone.shoreMinX, forestZone.shoreMaxZ, -Math.PI / 2, bStep); // forest West
+                                        addShoreLine(forestZone.shoreMinX, forestZone.shoreMinZ, b4.minX - 1.5, forestZone.shoreMinZ, Math.PI, bStep); // forest South
+                                    } else {
+                                        addShoreLine(b4.minX, b4.minZ, b4.minX, b4.maxZ, -Math.PI / 2, bStep);  // city4 West
+                                        addShoreLine(b3.minX, b3.minZ, b3.minX, b3.maxZ, -Math.PI / 2, bStep);  // city3 West
+                                    }
+
+                                    // Rounded beach corners so no gap opens at 90-degree road/forest intersections
                                     var corners = [
                                         { x: b3.minX, z: b3.maxZ, a0: -Math.PI / 2, a1: 0 },
                                         { x: b2.maxX, z: b2.maxZ, a0: 0, a1: Math.PI / 2 },
                                         { x: b4.maxX, z: b4.minZ, a0: Math.PI / 2, a1: Math.PI },
                                         { x: b4.minX, z: b4.minZ, a0: Math.PI, a1: Math.PI * 1.5 },
-                                        { x: b3.minX, z: b3.minZ, a0: -Math.PI, a1: -Math.PI / 2 },
                                         { x: b2.maxX, z: b2.minZ, a0: 0, a1: Math.PI / 2 }
                                     ];
+                                    if (forestResult) {
+                                        corners.push(
+                                            { x: forestZone.shoreMinX, z: forestZone.shoreMaxZ, a0: -Math.PI / 2, a1: 0 },
+                                            { x: forestZone.shoreMinX, z: forestZone.shoreMinZ, a0: Math.PI, a1: Math.PI * 1.5 }
+                                        );
+                                    } else {
+                                        corners.push({ x: b3.minX, z: b3.minZ, a0: -Math.PI, a1: -Math.PI / 2 });
+                                    }
                                     corners.forEach(function (cn) {
                                         for (var ci = 1; ci <= 3; ci++) {
                                             var ang = cn.a0 + (cn.a1 - cn.a0) * (ci / 4);
@@ -2576,10 +2847,17 @@
                                                 return true;
                                             }
                                         }
+                                        if (forestResult) {
+                                            if (wx > forestZone.shoreMinX - dryBeachPad && wx < forestZone.maxX + dryBeachPad &&
+                                                wz > forestZone.shoreMinZ - dryBeachPad && wz < forestZone.shoreMaxZ + dryBeachPad) {
+                                                return true;
+                                            }
+                                        }
                                         return false;
                                     }
 
-                                    for (var ox = bounds.minX - outerPad; ox <= bounds.maxX + outerPad; ox += oStep) {
+                                    var minOx = (forestResult ? Math.min(bounds.minX, forestZone.shoreMinX) : bounds.minX) - outerPad;
+                                    for (var ox = minOx; ox <= bounds.maxX + outerPad; ox += oStep) {
                                         for (var oz = bounds.minZ - outerPad; oz <= bounds.maxZ + outerPad; oz += oStep) {
                                             if (isOverCityOrDryBeach(ox, oz)) continue;
 
