@@ -2570,11 +2570,11 @@
                             // Build 2 staggered scenic mountain rows: lower front foothills hugging East road + tall outer peaks!
                             // rotY = -Math.PI/2 turns local +Z (grassy valley) toward -X (city) & local -Z (peaks) toward +X (ocean)
                             var mtnPlacements = [
-                                { x: 141.0, z: -64.0,  y: -0.55, scale: 2.75, rotY: -Math.PI / 2, isBack: false },
-                                { x: 141.0, z: 4.0,    y: -0.55, scale: 2.75, rotY: -Math.PI / 2, isBack: false },
-                                { x: 141.0, z: 72.0,   y: -0.55, scale: 2.75, rotY: -Math.PI / 2, isBack: false },
-                                { x: 186.0, z: -42.0,  y: -0.35, scale: 3.15, rotY: -Math.PI / 2 + 0.08, isBack: true },
-                                { x: 186.0, z: 46.0,   y: -0.35, scale: 3.15, rotY: -Math.PI / 2 - 0.08, isBack: true }
+                                { x: 141.0, z: -64.0,  y: -0.85, scale: 2.75, rotY: -Math.PI / 2, isBack: false },
+                                { x: 141.0, z: 4.0,    y: -0.85, scale: 2.75, rotY: -Math.PI / 2, isBack: false },
+                                { x: 141.0, z: 72.0,   y: -0.85, scale: 2.75, rotY: -Math.PI / 2, isBack: false },
+                                { x: 186.0, z: -42.0,  y: -0.65, scale: 3.15, rotY: -Math.PI / 2 + 0.08, isBack: true },
+                                { x: 186.0, z: 46.0,   y: -0.65, scale: 3.15, rotY: -Math.PI / 2 - 0.08, isBack: true }
                             ];
 
                             // Prepare seamless mountain base skirt & solid terrain heightGrid + steep-slope colliders
@@ -2620,13 +2620,13 @@
                                     inst.freezeWorldMatrix();
 
                                     var matN = src.material ? (src.material.name || "") : "";
-                                    var isTerrain = (matN.indexOf("a37081") === 0);
+                                    var isTerrain = (matN.indexOf("a37081") === 0 || matN === "Material.003");
                                     if (isTerrain) {
                                         var tPos = src.getVerticesData(BABYLON.VertexBuffer.PositionKind);
                                         var tIdx = src.getIndices();
                                         if (tPos && tIdx) {
-                                            // Clamp terrain vertices inside mountain peninsula & stamp solid hills into heightGrid
-                                            stampSolidSandIntoHeightGrid(tPos, tIdx, [inst.getWorldMatrix()], 0.02, -1.0, true);
+                                            // Stamp solid mountain terrain & rock outcrops into heightGrid so car climbs smoothly on top
+                                            stampSolidSandIntoHeightGrid(tPos, tIdx, [inst.getWorldMatrix()], 0.0, -2.0, true);
                                         }
                                     }
 
@@ -2643,22 +2643,6 @@
                                 }
                                 root.freezeWorldMatrix();
                             });
-
-                            // Keep car from climbing vertical steep rock walls inside East Mountains (> 2.2m above road)
-                            if (heightGrid) {
-                                var gx0 = Math.max(1, Math.floor((eastCityMaxX - 1 - heightGrid.minX) / heightGrid.cellSize));
-                                var gx1 = Math.min(heightGrid.cols - 2, Math.ceil((mountainZone.shoreMaxX - heightGrid.minX) / heightGrid.cellSize));
-                                var gz0 = Math.max(1, Math.floor((mountainZone.shoreMinZ - heightGrid.minZ) / heightGrid.cellSize));
-                                var gz1 = Math.min(heightGrid.rows - 2, Math.ceil((mountainZone.shoreMaxZ - heightGrid.minZ) / heightGrid.cellSize));
-                                for (var gz = gz0; gz <= gz1; gz += 3) {
-                                    for (var gx = gx0; gx <= gx1; gx += 3) {
-                                        var h = heightGrid.data[gz * heightGrid.cols + gx];
-                                        if (h > 2.6) {
-                                            addObstacleCircleToWallGrid(heightGrid.minX + gx * heightGrid.cellSize, heightGrid.minZ + gz * heightGrid.cellSize, 1.25, -0.5, 5.0);
-                                        }
-                                    }
-                                }
-                            }
                         })();
 
                         totalChunkMeshes = chunkItems.length;
