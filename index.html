@@ -1290,8 +1290,9 @@
                         heightGrid = { minX: minX, minZ: minZ, cellSize: cellSize, cols: cols, rows: rows, data: data };
                     }
 
-                    // Stamp solid beach sand & pond bank triangles into heightGrid so the car drives cleanly on beach sand without sinking
-                    function stampSolidSandIntoHeightGrid(positions, indices, matrices, minSandY, localMinY, cityRoadCheck) {
+                    // Stamp solid beach sand, forest hills & East mountain terrain triangles into heightGrid so car & character climb smoothly without sinking
+                    // Optional minForceX lets mountain terrain/rocks overwrite flat ground skirts past the city road edge (px >= minForceX)
+                    function stampSolidSandIntoHeightGrid(positions, indices, matrices, minSandY, localMinY, cityRoadCheck, minForceX) {
                         if (!heightGrid || !positions || !indices) return;
                         var minX = heightGrid.minX;
                         var minZ = heightGrid.minZ;
@@ -1367,8 +1368,9 @@
                                             var y = vA.y + u * (vC.y - vA.y) + v * (vB.y - vA.y);
                                             if (y < minSandY) continue;
                                             var cell = rowOff + gx;
-                                            // Keep existing city roads intact; only fill non-road coastal sand cells
-                                            if (cityRoadCheck && data[cell] >= 0) continue;
+                                            // Keep existing city roads intact; allow mountain terrain/rocks past minForceX to raise heightGrid
+                                            var forceRaise = (typeof minForceX === "number" && px >= minForceX);
+                                            if (!forceRaise && cityRoadCheck && data[cell] >= 0) continue;
                                             if (y > data[cell]) data[cell] = y;
                                         }
                                     }
@@ -2745,16 +2747,17 @@
                             if (mtnSrcMeshes.length === 0) return;
 
                             // Build 2 staggered scenic mountain rows: lower front foothills hugging East road + tall outer peaks!
+                            // Lowered by ~0.57m so the bottom rim (previously +0.46m floating!) anchors tightly underground at -0.11m flush with the road.
                             // rotY = -Math.PI/2 turns local +Z (grassy valley) toward -X (city) & local -Z (peaks) toward +X (ocean)
                             var mtnPlacements = [
-                                { x: 141.0, z: -64.0,  y: -0.85, scale: 2.75, rotY: -Math.PI / 2, isBack: false },
-                                { x: 141.0, z: 4.0,    y: -0.85, scale: 2.75, rotY: -Math.PI / 2, isBack: false },
-                                { x: 141.0, z: 72.0,   y: -0.85, scale: 2.75, rotY: -Math.PI / 2, isBack: false },
-                                { x: 186.0, z: -42.0,  y: -0.65, scale: 3.15, rotY: -Math.PI / 2 + 0.08, isBack: true },
-                                { x: 186.0, z: 46.0,   y: -0.65, scale: 3.15, rotY: -Math.PI / 2 - 0.08, isBack: true }
+                                { x: 141.0, z: -64.0,  y: -1.42, scale: 2.75, rotY: -Math.PI / 2, isBack: false },
+                                { x: 141.0, z: 4.0,    y: -1.42, scale: 2.75, rotY: -Math.PI / 2, isBack: false },
+                                { x: 141.0, z: 72.0,   y: -1.42, scale: 2.75, rotY: -Math.PI / 2, isBack: false },
+                                { x: 186.0, z: -42.0,  y: -1.22, scale: 3.15, rotY: -Math.PI / 2 + 0.08, isBack: true },
+                                { x: 186.0, z: 46.0,   y: -1.22, scale: 3.15, rotY: -Math.PI / 2 - 0.08, isBack: true }
                             ];
 
-                            // Prepare seamless mountain base skirt & solid terrain heightGrid + steep-slope colliders
+                            // Prepare seamless mountain base skirt (stamped into heightGrid AFTER mountains so it never blocks mountain heights!)
                             var baseMat = new BABYLON.StandardMaterial("mtnBaseSkirtMat", scene);
                             baseMat.diffuseColor = new BABYLON.Color3(0.24, 0.34, 0.19);
                             baseMat.specularColor = new BABYLON.Color3(0.02, 0.02, 0.02);
@@ -2772,11 +2775,9 @@
                             mtnBase.freezeWorldMatrix();
                             mtnBase.doNotSyncBoundingInfo = true;
                             mtnBase.computeWorldMatrix(true);
-                            var bPos = mtnBase.getVerticesData(BABYLON.VertexBuffer.PositionKind);
-                            var bIdx = mtnBase.getIndices();
-                            if (bPos && bIdx) {
-                                stampSolidSandIntoHeightGrid(bPos, bIdx, [mtnBase.getWorldMatrix()], -0.1, -1.0, true);
-                            }
+
+                            // Force-stamp mountain terrain & rocks past the city road edge so car & character climb solidly on top (never pass inside!)
+                            var mtnForceMinX = mtnJoinX + 0.5;
 
                             mtnPlacements.forEach(function (pl, pIdx) {
                                 var root = new BABYLON.TransformNode("eastMtnTile_" + pIdx, scene);
@@ -2802,8 +2803,8 @@
                                         var tPos = src.getVerticesData(BABYLON.VertexBuffer.PositionKind);
                                         var tIdx = src.getIndices();
                                         if (tPos && tIdx) {
-                                            // Stamp solid mountain terrain & rock outcrops into heightGrid so car climbs smoothly on top
-                                            stampSolidSandIntoHeightGrid(tPos, tIdx, [inst.getWorldMatrix()], 0.0, -2.0, true);
+                                            // Stamp solid mountain terrain & rock outcrops into heightGrid so car & character climb smoothly on top
+                                            stampSolidSandIntoHeightGrid(tPos, tIdx, [inst.getWorldMatrix()], -0.1, -2.0, true, mtnForceMinX);
                                         }
                                     }
 
@@ -2820,6 +2821,13 @@
                                 }
                                 root.freezeWorldMatrix();
                             });
+
+                            // Now fill only remaining empty cells in the mountain zone with flat skirt height (0.035m)
+                            var bPos = mtnBase.getVerticesData(BABYLON.VertexBuffer.PositionKind);
+                            var bIdx = mtnBase.getIndices();
+                            if (bPos && bIdx) {
+                                stampSolidSandIntoHeightGrid(bPos, bIdx, [mtnBase.getWorldMatrix()], -0.1, -1.0, true);
+                            }
                         })();
 
                         totalChunkMeshes = chunkItems.length;
