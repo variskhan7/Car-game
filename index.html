@@ -417,12 +417,13 @@
         <strong>Porsche 911 Turbo</strong>
         <span class="desktop-keys">
             <b>W / ↑</b> Gas &bull; <b>S / ↓</b> Brake / Rev &bull; <b>A / D</b> Steer<br>
-            <b>Shift</b> Turbo &bull; <b>Space</b> Handbrake &bull; <b>R</b> Reset<br>
+            <b>Shift</b> Turbo &bull; <b>Space</b> Handbrake &bull; <b>F</b> Exit/Enter &bull; <b>R</b> Reset<br>
         </span>
         <div id="coords" style="margin-top:2px; opacity:0.85; font-variant-numeric:tabular-nums;">Pos: X 0.0, Z 0.0 &bull; -- FPS</div>
     </div>
 
     <div id="quickActions">
+        <button id="btnEnterExit" class="action-pill" type="button" aria-label="Exit or Enter Car">🚪 Exit Car</button>
         <button id="btnTurbo" class="action-pill" type="button" aria-label="Turbo">⚡ Turbo</button>
         <button id="btnReset" class="action-pill" type="button" aria-label="Reset Car">↺ Reset</button>
     </div>
@@ -2138,12 +2139,13 @@
                     var city3Promise = loadModelWithProgress("city3.glb", "city3");
                     var city4Promise = loadModelWithProgress("city4.glb", "city4");
                     var carPromise   = loadModelWithProgress("carmodel.glb", "car");
+                    var charPromise  = loadModelWithProgress("character1.glb", "car").catch(function () { return null; });
                     var forestPromise = loadModelWithProgress("green_forest_web.glb", "forest").catch(function () { progress.forest = 1; updateProgress(); return null; });
                     var mountainPromise = loadModelWithProgress("forest_mountains_web.glb", "mountain").catch(function () { progress.mountain = 1; updateProgress(); return null; });
                     var beachPromise = loadModelWithProgress("beach_web.glb", "beach").catch(function () { progress.beach = 1; updateProgress(); return null; });
                     var oceanPromise = loadModelWithProgress("ocean_wave_web.glb", "ocean").catch(function () { progress.ocean = 1; updateProgress(); return null; });
 
-                    Promise.all([city2Promise, city3Promise, city4Promise, carPromise, forestPromise, mountainPromise, beachPromise, oceanPromise]).then(function (results) {
+                    Promise.all([city2Promise, city3Promise, city4Promise, carPromise, forestPromise, mountainPromise, beachPromise, oceanPromise, charPromise]).then(function (results) {
                         var city2Result = results[0];
                         var city3Result = results[1];
                         var city4Result = results[2];
@@ -2152,6 +2154,7 @@
                         var mountainResult = results[5];
                         var beachResult = results[6];
                         var oceanResult = results[7];
+                        var charResult  = results[8];
 
                         // --- Assemble 3-District Mega City seamlessly on flat sandy earth (road plane at Y = +0.06) ---
                         var STREET_Y = 0.06;
@@ -3261,6 +3264,128 @@
                         shadowMat.freeze();
                         carShadowDisc.material = shadowMat;
 
+                        // --- Setup Human Character (character1.glb) for On-Foot Walking & Car Enter/Exit ---
+                        var charRoot = new BABYLON.TransformNode("charRoot", scene);
+                        var charVisualPivot = new BABYLON.TransformNode("charVisualPivot", scene);
+                        charVisualPivot.parent = charRoot;
+                        var charLoaded = false;
+                        var controlMode = "car"; // "car" or "foot"
+                        var charHeading = 0;
+                        var charWalkPhase = 0;
+                        var btnEnterExit = document.getElementById("btnEnterExit");
+
+                        if (charResult && charResult.meshes && charResult.meshes.length > 0) {
+                            var cRootMesh = charResult.meshes[0];
+                            cRootMesh.parent = charVisualPivot;
+                            charRoot.computeWorldMatrix(true);
+                            charVisualPivot.computeWorldMatrix(true);
+                            cRootMesh.computeWorldMatrix(true);
+
+                            var cMinY = Infinity, cMaxY = -Infinity;
+                            var cMinX = Infinity, cMaxX = -Infinity;
+                            var cMinZ = Infinity, cMaxZ = -Infinity;
+                            charResult.meshes.forEach(function (m) {
+                                m.computeWorldMatrix(true);
+                                if (!m.getTotalVertices || m.getTotalVertices() === 0) return;
+                                m.isPickable = false;
+                                m.receiveShadows = false;
+                                m.refreshBoundingInfo(true);
+                                var bb = m.getBoundingInfo().boundingBox;
+                                cMinX = Math.min(cMinX, bb.minimumWorld.x);
+                                cMaxX = Math.max(cMaxX, bb.maximumWorld.x);
+                                cMinY = Math.min(cMinY, bb.minimumWorld.y);
+                                cMaxY = Math.max(cMaxY, bb.maximumWorld.y);
+                                cMinZ = Math.min(cMinZ, bb.minimumWorld.z);
+                                cMaxZ = Math.max(cMaxZ, bb.maximumWorld.z);
+                            });
+                            var rawH = Math.max(0.1, cMaxY - cMinY);
+                            var targetH = 1.75; // realistic human height (1.75m)
+                            var cScale = targetH / rawH;
+                            cRootMesh.scaling.scaleInPlace(cScale);
+                            cRootMesh.position.set(
+                                -((cMinX + cMaxX) * 0.5) * cScale,
+                                -cMinY * cScale,
+                                -((cMinZ + cMaxZ) * 0.5) * cScale
+                            );
+
+                            var charShadow = BABYLON.MeshBuilder.CreateGround("charContactShadow", { width: 1.0, height: 1.0 }, scene);
+                            charShadow.parent = charRoot;
+                            charShadow.position.y = 0.03;
+                            charShadow.isPickable = false;
+                            charShadow.material = shadowMat;
+
+                            charRoot.setEnabled(false);
+                            charLoaded = true;
+                        } else if (btnEnterExit) {
+                            btnEnterExit.style.display = "none";
+                        }
+
+                        function updateEnterExitUI() {
+                            if (!btnEnterExit || !charLoaded) return;
+                            if (controlMode === "car") {
+                                btnEnterExit.textContent = "🚪 Exit Car";
+                                btnEnterExit.classList.remove("active");
+                                btnEnterExit.style.opacity = "1";
+                            } else {
+                                var distToCar = Math.hypot(charRoot.position.x - carRoot.position.x, charRoot.position.z - carRoot.position.z);
+                                var nearCar = distToCar <= 4.5;
+                                btnEnterExit.textContent = nearCar ? "🚗 Enter Car" : "🚶 Walk to Car";
+                                btnEnterExit.classList.toggle("active", nearCar);
+                                btnEnterExit.style.opacity = nearCar ? "1" : "0.65";
+                            }
+                        }
+
+                        function toggleEnterExitCar() {
+                            if (!carLoaded || !charLoaded) return;
+                            if (controlMode === "car") {
+                                if (Math.abs(speed) > 8.0) return; // slow down before stepping out
+                                speed = 0;
+                                var sinH = Math.sin(heading);
+                                var cosH = Math.cos(heading);
+                                // Step out on driver's left side
+                                var exitX = carRoot.position.x - cosH * 1.9;
+                                var exitZ = carRoot.position.z + sinH * 1.9;
+                                var col = resolveWallsAt(exitX, exitZ, sinH, cosH, carRoot.position.y, 0);
+                                var bnd = resolveCityBoundary(col.x, col.z, sinH, cosH, 0);
+                                var gy = samplePointHeight(bnd.x, bnd.z);
+                                charRoot.position.set(bnd.x, Math.max(-0.35, gy), bnd.z);
+                                charHeading = heading;
+                                charRoot.rotation.set(0, charHeading, 0);
+                                charVisualPivot.position.y = 0;
+                                charVisualPivot.rotation.set(0, 0, 0);
+                                charRoot.setEnabled(true);
+                                controlMode = "foot";
+                                camera.radius = 4.8;
+                                camera.target.set(bnd.x, charRoot.position.y + 1.15, bnd.z);
+                            } else {
+                                var distToCar = Math.hypot(charRoot.position.x - carRoot.position.x, charRoot.position.z - carRoot.position.z);
+                                if (distToCar <= 4.5) {
+                                    charRoot.setEnabled(false);
+                                    controlMode = "car";
+                                    camera.radius = 7.4;
+                                    camera.target.set(
+                                        carRoot.position.x + Math.sin(heading) * 1.4,
+                                        carRoot.position.y + targetOffset.y,
+                                        carRoot.position.z + Math.cos(heading) * 1.4
+                                    );
+                                }
+                            }
+                            updateEnterExitUI();
+                        }
+
+                        if (btnEnterExit) {
+                            btnEnterExit.addEventListener("pointerdown", function (e) {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                toggleEnterExitCar();
+                            });
+                        }
+                        window.addEventListener("keydown", function (e) {
+                            if (e.code === "KeyF" && !e.repeat) {
+                                toggleEnterExitCar();
+                            }
+                        });
+
                         // Freeze static city & car materials only; keep beach & ocean ThinInstance materials unfrozen so off-screen clusters compile cleanly
                         scene.executeWhenReady(function () {
                             scene.materials.forEach(function (mat) {
@@ -3303,7 +3428,66 @@
                         var handbrake = keys["Space"] || keys[" "] ? 1 : 0;
 
                         if (keys["KeyR"] || keys["r"]) {
+                            if (controlMode === "foot") {
+                                charRoot.setEnabled(false);
+                                controlMode = "car";
+                                updateEnterExitUI();
+                            }
                             resetCarToRoad();
+                        }
+
+                        // --- On-Foot Walking Mode (character1.glb) ---
+                        if (controlMode === "foot" && charLoaded) {
+                            var moveFwd = throttle - brakeRev;
+                            var turnAmt = steerRight - steerLeft;
+                            if (turnAmt !== 0) {
+                                charHeading += turnAmt * 2.8 * dt;
+                            }
+                            var walkSpeed = turbo ? 8.5 : 4.5;
+                            var sinC = Math.sin(charHeading);
+                            var cosC = Math.cos(charHeading);
+
+                            if (moveFwd !== 0) {
+                                var nx = charRoot.position.x + sinC * moveFwd * walkSpeed * dt;
+                                var nz = charRoot.position.z + cosC * moveFwd * walkSpeed * dt;
+                                var cWall = resolveWallsAt(nx, nz, sinC, cosC, charRoot.position.y, 0);
+                                var cBnd = resolveCityBoundary(cWall.x, cWall.z, sinC, cosC, 0);
+                                charRoot.position.x = cBnd.x;
+                                charRoot.position.z = cBnd.z;
+                                charWalkPhase += dt * (turbo ? 14 : 9.5);
+                                charVisualPivot.position.y = Math.abs(Math.sin(charWalkPhase)) * 0.075;
+                                charVisualPivot.rotation.z = Math.sin(charWalkPhase) * 0.045;
+                            } else {
+                                charVisualPivot.position.y = BABYLON.Scalar.Lerp(charVisualPivot.position.y, 0, 1 - Math.exp(-12 * dt));
+                                charVisualPivot.rotation.z = BABYLON.Scalar.Lerp(charVisualPivot.rotation.z, 0, 1 - Math.exp(-12 * dt));
+                            }
+
+                            var cGroundY = samplePointHeight(charRoot.position.x, charRoot.position.z);
+                            charRoot.position.y = Math.max(-0.35, cGroundY);
+                            charRoot.rotation.set(0, charHeading, 0);
+
+                            updateChunks(charRoot.position.x, charRoot.position.z, false);
+                            desiredTarget.set(charRoot.position.x, charRoot.position.y + 1.15, charRoot.position.z);
+                            BABYLON.Vector3.LerpToRef(camera.target, desiredTarget, 1 - Math.exp(-14 * dt), camera.target);
+
+                            var idleDragC = performance.now() - lastUserOrbitTime;
+                            if (!isPointerDown && idleDragC > 900 && moveFwd !== 0) {
+                                var desA = -Math.PI / 2 - charHeading;
+                                var dA = Math.atan2(Math.sin(desA - camera.alpha), Math.cos(desA - camera.alpha));
+                                camera.alpha += dA * (1 - Math.exp(-4.0 * dt));
+                            }
+
+                            hudTimer += dt;
+                            if (hudTimer >= 0.065) {
+                                hudTimer = 0;
+                                updateEnterExitUI();
+                                speedEl.textContent = Math.round(Math.abs(moveFwd) * walkSpeed * 3.6);
+                                coordsEl.textContent =
+                                    "On Foot • X " + charRoot.position.x.toFixed(1) + ", Z " + charRoot.position.z.toFixed(1) +
+                                    " • " + Math.round(engine.getFps()) + " FPS";
+                                renderMinimap(charRoot.position.x, charRoot.position.z, charHeading);
+                            }
+                            return;
                         }
 
                         var prevSpeed = speed;
